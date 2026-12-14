@@ -4,217 +4,154 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Trading Bot Pro - Elite</title>
+<title>AI Trading Pro Elite V2</title>
 
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-
 :root{
- --bg:#090d19;
- --panel:#11182a;
- --panel2:#172139;
- --border:#26324b;
- --purple:#9275ff;
- --blue:#48a5ff;
- --green:#20d69a;
- --red:#ff637d;
- --text:#edf1ff;
- --muted:#8793ad;
+--bg:#080b18;
+--panel:#11182b;
+--panel2:#19233c;
+--border:#293653;
+--purple:#987bff;
+--blue:#48b1ff;
+--green:#20d69a;
+--red:#ff637d;
+--text:#f1f3ff;
+--muted:#8794b0;
 }
-
 body{
- background:var(--bg);
- color:var(--text);
- font-family:Arial,sans-serif;
- padding:18px;
+background:var(--bg);
+color:var(--text);
+font-family:Arial,sans-serif;
+padding:14px;
 }
-
 .container{max-width:1450px;margin:auto}
-
 header{
- display:flex;
- justify-content:space-between;
- align-items:center;
- flex-wrap:wrap;
- gap:15px;
- margin-bottom:25px;
+display:flex;justify-content:space-between;
+align-items:center;flex-wrap:wrap;
+gap:15px;margin-bottom:25px;
 }
-
-.logo{font-size:25px;font-weight:900;letter-spacing:1px}
+.logo{font-size:25px;font-weight:900}
 .logo span{color:var(--purple)}
-
 .online{
- background:#123b35;
- color:var(--green);
- padding:9px 15px;
- border-radius:30px;
- font-size:12px;
+background:#123c34;color:var(--green);
+padding:10px 15px;border-radius:30px;
+font-size:12px
 }
-
-.welcome{margin-bottom:23px}
+.welcome{margin-bottom:22px}
 .welcome h1{font-size:28px;margin-bottom:8px}
-.muted{color:var(--muted);font-size:13px;line-height:1.7}
-
+.muted{color:var(--muted);font-size:12px;line-height:1.8}
 .section{
- background:var(--panel);
- border:1px solid var(--border);
- border-radius:17px;
- padding:20px;
- margin-bottom:18px;
+background:var(--panel);
+border:1px solid var(--border);
+border-radius:17px;padding:19px;
+margin-bottom:17px;
 }
-
-.section h3{font-size:16px;margin-bottom:17px}
-
+.section h3{font-size:16px;margin-bottom:16px}
+.row{
+display:flex;justify-content:space-between;
+align-items:center;flex-wrap:wrap;gap:12px
+}
 .grid{
- display:grid;
- grid-template-columns:repeat(4,1fr);
- gap:13px;
- margin-bottom:18px;
+display:grid;
+grid-template-columns:repeat(4,1fr);
+gap:12px;margin:15px 0;
 }
-
 .market-grid{
- display:grid;
- grid-template-columns:repeat(3,1fr);
- gap:12px;
+display:grid;grid-template-columns:repeat(3,1fr);
+gap:12px
 }
-
 .box{
- background:var(--panel2);
- border:1px solid var(--border);
- border-radius:13px;
- padding:17px;
- min-width:0;
+background:var(--panel2);
+border:1px solid var(--border);
+border-radius:13px;padding:16px;
+min-width:0;
 }
-
 .box small{color:var(--muted);font-size:12px}
-
-.value{
- font-size:23px;
- font-weight:bold;
- margin-top:10px;
- overflow-wrap:anywhere;
-}
-
+.value{font-size:22px;font-weight:bold;margin-top:9px;overflow-wrap:anywhere}
 .purple{color:var(--purple)}
 .green{color:var(--green)}
 .red{color:var(--red)}
 .blue{color:var(--blue)}
-
-.row{
- display:flex;
- align-items:center;
- justify-content:space-between;
- flex-wrap:wrap;
- gap:12px;
+button,select,input{
+font-family:Arial,sans-serif
 }
-
-select,input{
- background:#0c1324;
- border:1px solid var(--border);
- color:var(--text);
- border-radius:9px;
- padding:12px;
- width:100%;
- margin:7px 0;
- outline:none;
-}
-
 button{
- border:1px solid var(--border);
- background:#1a2540;
- color:white;
- border-radius:9px;
- padding:11px 15px;
- cursor:pointer;
- font-weight:bold;
- margin:4px 3px 4px 0;
+border:1px solid var(--border);
+background:#1c2844;color:white;
+border-radius:9px;padding:11px 15px;
+cursor:pointer;font-weight:bold;margin:4px 3px 4px 0;
 }
-
 button:hover{border-color:var(--purple)}
-button.active{
- background:var(--purple);
- color:white;
- border-color:var(--purple);
-}
-
+button.active{background:var(--purple);color:white}
 .buy{background:#123d35;color:var(--green)}
 .sell{background:#421e30;color:var(--red)}
-
-.chart-frame{
- width:100%;
- height:570px;
- border-radius:12px;
- overflow:hidden;
- background:#0c1324;
+select,input{
+background:#0c1427;border:1px solid var(--border);
+color:white;border-radius:9px;padding:12px;
+width:100%;margin:7px 0;outline:none;
 }
-
-.chart-frame iframe{width:100%;height:100%;border:0}
-
-.tabs{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:15px}
-
+label{font-size:12px;color:var(--muted)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 .watch{
- display:grid;
- grid-template-columns:repeat(3,1fr);
- gap:10px;
+display:grid;grid-template-columns:repeat(3,1fr);
+gap:10px;margin:14px 0
 }
-
 .watch-item{
- background:var(--panel2);
- border:1px solid var(--border);
- padding:14px;
- border-radius:11px;
- cursor:pointer;
+background:var(--panel2);border:1px solid var(--border);
+padding:14px;border-radius:11px;cursor:pointer;
 }
-
 .watch-item:hover{border-color:var(--purple)}
 .watch-item b{display:block;margin-bottom:7px}
-
+.chart-frame{
+width:100%;height:520px;
+border-radius:12px;overflow:hidden;background:#0c1427;
+}
+.chart-frame iframe{width:100%;height:100%;border:0}
 .signal-box{
- background:linear-gradient(135deg,#1a2240,#241d46);
- border:1px solid #514184;
- border-radius:13px;
- padding:20px;
- line-height:2;
+background:linear-gradient(135deg,#192442,#281d4b);
+border:1px solid #514184;border-radius:14px;
+padding:19px;
 }
-
 .status{
- display:inline-block;
- background:#27334b;
- padding:6px 10px;
- border-radius:20px;
- font-size:11px;
+display:inline-block;background:#293550;
+padding:7px 11px;border-radius:20px;font-size:11px;
 }
-
-.footer{
- text-align:center;
- color:var(--muted);
- font-size:12px;
- padding:25px;
- line-height:2;
+.levels{
+display:grid;grid-template-columns:repeat(3,1fr);
+gap:10px;margin:15px 0;
 }
-
+.level{
+background:#10192c;border:1px solid var(--border);
+border-radius:11px;padding:15px;
+}
+.level small{color:var(--muted)}
+.level b{display:block;font-size:19px;margin-top:9px;overflow-wrap:anywhere}
 .history-item{
- background:var(--panel2);
- border:1px solid var(--border);
- border-radius:10px;
- padding:12px;
- margin-bottom:8px;
+background:var(--panel2);padding:12px;
+border-radius:10px;margin:8px 0;
 }
-
+.footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
+.notice{
+background:#29233e;border:1px solid #514184;
+padding:13px;border-radius:10px;
+color:#d9d0ff;font-size:12px;line-height:1.8;
+}
 @media(max-width:800px){
- .grid{grid-template-columns:repeat(2,1fr)}
- .watch{grid-template-columns:repeat(2,1fr)}
- .chart-frame{height:470px}
+.grid{grid-template-columns:repeat(2,1fr)}
+.watch{grid-template-columns:repeat(2,1fr)}
+.chart-frame{height:440px}
 }
-
 @media(max-width:480px){
- body{padding:10px}
- .section{padding:14px}
- .welcome h1{font-size:23px}
- .logo{font-size:21px}
- .chart-frame{height:420px}
- .value{font-size:19px}
- .market-grid{grid-template-columns:1fr}
+body{padding:9px}
+.section{padding:13px}
+.welcome h1{font-size:23px}
+.logo{font-size:21px}
+.market-grid{grid-template-columns:1fr}
+.levels{grid-template-columns:repeat(2,1fr)}
+.value{font-size:19px}
+.chart-frame{height:390px}
 }
 </style>
 </head>
@@ -223,522 +160,436 @@ button.active{
 <div class="container">
 
 <header>
- <div class="logo">AI TRADING <span>PRO</span></div>
- <div class="online">● DASHBOARD ONLINE</div>
+<div class="logo">AI TRADING <span>PRO</span></div>
+<div class="online" id="connection">● DASHBOARD ONLINE</div>
 </header>
 
 <div class="welcome">
- <h1>Elite Trading Terminal</h1>
- <p class="muted">India Market · Forex · Technical Analysis</p>
+<h1>Elite Trading Terminal</h1>
+<p class="muted">Premium Market Analysis · Paper Trading · Technical Dashboard</p>
 </div>
 
-<!-- MARKET OVERVIEW -->
-
+<!-- MARKET -->
 <div class="section">
- <div class="row">
-  <h3>Market Overview</h3>
-  <span class="status">MARKET WATCH</span>
- </div>
-
- <div class="market-grid">
-  <div class="box">
-   <small>NIFTY 50</small>
-   <div class="value purple">NIFTY</div>
-   <small>India Index</small>
-  </div>
-
-  <div class="box">
-   <small>BANK NIFTY</small>
-   <div class="value blue">BANKNIFTY</div>
-   <small>Banking Index</small>
-  </div>
-
-  <div class="box">
-   <small>SENSEX</small>
-   <div class="value green">SENSEX</div>
-   <small>BSE Index</small>
-  </div>
- </div>
+<div class="row">
+<h3>Market Overview</h3>
+<span class="status">MARKET WATCH</span>
+</div>
+<div class="market-grid">
+<div class="box"><small>NIFTY 50</small><div class="value purple">NIFTY</div><small>India Index</small></div>
+<div class="box"><small>BANK NIFTY</small><div class="value blue">BANKNIFTY</div><small>Banking Index</small></div>
+<div class="box"><small>SENSEX</small><div class="value green">SENSEX</div><small>BSE Index</small></div>
+</div>
 </div>
 
 <!-- CHART -->
-
 <div class="section">
- <div class="row">
-  <div>
-   <h3>Live Market Chart</h3>
-   <p class="muted">TradingView Market Data</p>
-  </div>
-  <span class="status">EXTERNAL LIVE FEED</span>
- </div>
-
- <div class="tabs">
-  <button class="active" onclick="setCategory('india',this)">INDIA</button>
-  <button onclick="setCategory('forex',this)">FOREX</button>
- </div>
-
- <div class="watch" id="watchlist"></div>
-
- <div style="margin-top:17px">
-  <div class="row">
-   <h3 id="chartTitle">NIFTY 50</h3>
-   <span class="status" id="chartStatus">TradingView</span>
-  </div>
-
-  <div class="tabs">
-   <button onclick="setTime('1',this)">1m</button>
-   <button class="active" onclick="setTime('5',this)">5m</button>
-   <button onclick="setTime('15',this)">15m</button>
-   <button onclick="setTime('60',this)">1H</button>
-   <button onclick="setTime('D',this)">1D</button>
-  </div>
-
-  <div class="chart-frame">
-   <iframe
-    id="tradingChart"
-    title="TradingView Market Chart"
-    src="https://s.tradingview.com/widgetembed/?frameElementId=tradingview_chart&symbol=NSE%3ANIFTY&interval=5&hidesidetoolbar=0&symboledit=1&saveimage=0&toolbarbg=%23090d19&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&hideideas=1&locale=en"
-    allowfullscreen>
-   </iframe>
-  </div>
-
-  <p class="muted" style="margin-top:12px">
-   Chart data availability and delay depend on TradingView
-   and the exchange data provider.
-  </p>
- </div>
+<div class="row">
+<h3>Live Candlestick Chart</h3>
+<span class="status" id="chartStatus">EXTERNAL DATA</span>
 </div>
 
-<!-- FOREX -->
-
-<div class="section">
- <h3>Forex Market Watch</h3>
- <div class="watch" id="forexList"></div>
+<div class="tabs">
+<button class="active" onclick="setCategory('india',this)">INDIA</button>
+<button onclick="setCategory('forex',this)">FOREX</button>
 </div>
 
-<!-- INDICATORS -->
+<div class="watch" id="watchlist"></div>
 
-<div class="section">
- <h3>Technical Analysis</h3>
-
- <div class="grid">
-  <div class="box">
-   <small>EMA</small>
-   <div class="value purple">9 / 21</div>
-   <small>Moving Average</small>
-  </div>
-
-  <div class="box">
-   <small>RSI</small>
-   <div class="value blue">Chart</div>
-   <small>Momentum</small>
-  </div>
-
-  <div class="box">
-   <small>MACD</small>
-   <div class="value green">Chart</div>
-   <small>Trend Momentum</small>
-  </div>
-
-  <div class="box">
-   <small>VWAP</small>
-   <div class="value purple">Chart</div>
-   <small>Volume Weighted Price</small>
-  </div>
- </div>
-
- <p class="muted">
-  Add EMA, RSI, MACD and VWAP from the Indicators
-  menu inside the TradingView chart.
- </p>
+<div class="row">
+<h3 id="chartTitle">NIFTY 50</h3>
+<span class="status">TRADINGVIEW</span>
 </div>
 
-<!-- BUY SELL SIGNAL CENTER -->
-
-<div class="section">
- <div class="row">
-  <h3>BUY / SELL Signal Center</h3>
-  <span class="status">EDUCATIONAL DEMO</span>
- </div>
-
- <div class="signal-box">
-  <div class="row">
-   <b id="signalMarket">NIFTY 50</b>
-   <span class="status" id="signalStatus">WAIT</span>
-  </div>
-
-  <div class="grid" style="margin-top:15px">
-   <div class="box">
-    <small>EMA 9</small>
-    <input id="ema9" type="number" step="any" placeholder="Enter EMA 9">
-   </div>
-
-   <div class="box">
-    <small>EMA 21</small>
-    <input id="ema21" type="number" step="any" placeholder="Enter EMA 21">
-   </div>
-
-   <div class="box">
-    <small>RSI</small>
-    <input id="rsiValue" type="number" min="0" max="100" placeholder="Enter RSI">
-   </div>
-
-   <div class="box">
-    <small>MACD Direction</small>
-    <select id="macdDirection">
-     <option value="">Select MACD</option>
-     <option value="bullish">Bullish</option>
-     <option value="bearish">Bearish</option>
-    </select>
-   </div>
-  </div>
-
-  <button onclick="generateSignal()">GENERATE SIGNAL</button>
-
-  <h2 id="signalResult" class="blue" style="margin-top:15px">
-   WAIT FOR DATA
-  </h2>
-
-  <p id="signalReason" class="muted">
-   Enter indicator values to generate an educational demo signal.
-  </p>
- </div>
-
- <h3 style="margin-top:20px">Signal History</h3>
- <div id="signalHistory" class="muted">
-  No signals generated yet.
- </div>
+<div class="tabs" id="timeTabs">
+<button onclick="setTime('1',this)">1m</button>
+<button class="active" onclick="setTime('5',this)">5m</button>
+<button onclick="setTime('15',this)">15m</button>
+<button onclick="setTime('60',this)">1H</button>
+<button onclick="setTime('D',this)">1D</button>
 </div>
 
-<!-- MARKET ANALYSIS -->
-
-<div class="section">
- <h3>AI Market Observation</h3>
-
- <div class="signal-box">
-  <div class="row">
-   <b>Market Analysis</b>
-   <span class="status">MANUAL REVIEW</span>
-  </div>
-
-  <p>Selected Market: <b id="selectedMarket">NIFTY 50</b></p>
-  <p>Chart Timeframe: <b id="selectedTime">5 Minutes</b></p>
-  <p>Trend: <b class="purple">Awaiting chart analysis</b></p>
-  <p>Signal: <b class="blue">WAIT FOR DATA</b></p>
-  <p class="muted">
-   This panel does not generate verified live AI signals.
-   Review the chart and indicators independently.
-  </p>
- </div>
+<div class="chart-frame">
+<iframe id="tradingChart"
+title="Market Chart"
+src="https://s.tradingview.com/widgetembed/?symbol=NSE%3ANIFTY&interval=5&theme=dark&style=1&timezone=Asia%2FKolkata&hideideas=1&symboledit=1&saveimage=0&withdateranges=1&locale=en"
+allowfullscreen></iframe>
+</div>
+<p class="muted">External chart. Exchange data may be delayed or restricted.</p>
 </div>
 
-<!-- PAPER TRADING -->
-
+<!-- SIGNAL ENGINE -->
 <div class="section">
- <div class="row">
-  <h3>Paper Trading Portfolio</h3>
-  <span class="status">SIMULATION ONLY</span>
- </div>
-
- <div class="grid">
-  <div class="box">
-   <small>Demo Balance</small>
-   <div class="value purple" id="balance">₹100000</div>
-  </div>
-
-  <div class="box">
-   <small>Demo P/L</small>
-   <div class="value green" id="pnl">₹0</div>
-  </div>
-
-  <div class="box">
-   <small>Demo Trades</small>
-   <div class="value blue" id="trades">0</div>
-  </div>
-
-  <div class="box">
-   <small>Position</small>
-   <div class="value purple" id="position">NONE</div>
-  </div>
- </div>
-
- <p class="muted">
-  Demo ledger only. It does not send orders or connect to a broker.
- </p>
+<div class="row">
+<h3>AI Signal Center</h3>
+<span class="status">EDUCATIONAL DEMO</span>
 </div>
 
-<!-- SYSTEM INFORMATION -->
+<div class="signal-box">
+<div class="row">
+<b id="signalMarket">NIFTY 50</b>
+<span class="status" id="signalStatus">WAIT</span>
+</div>
 
+<div class="grid">
+<div><label>Current / Entry Price</label><input id="price" type="number" step="any" placeholder="Enter current price"></div>
+<div><label>EMA 9</label><input id="ema9" type="number" step="any" placeholder="EMA 9"></div>
+<div><label>EMA 21</label><input id="ema21" type="number" step="any" placeholder="EMA 21"></div>
+<div><label>RSI (0-100)</label><input id="rsi" type="number" min="0" max="100" placeholder="RSI"></div>
+<div><label>MACD</label>
+<select id="macd">
+<option value="">Select Direction</option>
+<option value="bullish">Bullish</option>
+<option value="bearish">Bearish</option>
+</select></div>
+<div><label>Stop Loss Distance (%)</label><input id="risk" type="number" value="0.5" min="0.01" max="10" step="0.01"></div>
+<div><label>Risk / Reward Ratio</label>
+<select id="rr">
+<option value="2">1 : 2</option>
+<option value="3">1 : 3</option>
+<option value="1.5">1 : 1.5</option>
+</select></div>
+</div>
+
+<button onclick="generateSignal()">GENERATE SIGNAL</button>
+<button onclick="resetSignal()">RESET</button>
+
+<h2 id="signalResult" class="blue" style="margin-top:16px">WAIT FOR DATA</h2>
+<p id="signalReason" class="muted">Enter verified indicator values.</p>
+
+<div class="levels">
+<div class="level"><small>ENTRY LEVEL</small><b id="entry" class="blue">--</b></div>
+<div class="level"><small>TARGET 1</small><b id="target1" class="green">--</b></div>
+<div class="level"><small>TARGET 2</small><b id="target2" class="green">--</b></div>
+<div class="level"><small>STOP LOSS</small><b id="stoploss" class="red">--</b></div>
+<div class="level"><small>EXIT LEVEL</small><b id="exitLevel" class="purple">--</b></div>
+<div class="level"><small>RISK / REWARD</small><b id="reward" class="blue">--</b></div>
+</div>
+
+<div class="notice">
+Exit condition: A demo position should be reviewed if its stop loss or target is reached, or the original signal is invalidated. These levels are calculations, not guaranteed market prices.
+</div>
+</div>
+
+<h3 style="margin-top:20px">Signal History</h3>
+<div id="history" class="muted">No signal history.</div>
+</div>
+
+<!-- EXIT MONITOR -->
 <div class="section">
- <h3>System Information</h3>
- <div id="serverStatus" class="muted">Checking server...</div>
- <p class="muted">Market Chart: TradingView embedded widget</p>
- <p class="muted">Trading Mode: Paper / Observation</p>
- <p class="muted">Real Orders: Disabled</p>
+<h3>Exit Level Monitor</h3>
+<div class="grid">
+<div><label>Latest Observed Price</label><input id="latestPrice" type="number" step="any" placeholder="Enter latest price"></div>
+<div><label>Position Direction</label>
+<select id="direction">
+<option value="BUY">BUY / LONG</option>
+<option value="SELL">SELL / SHORT</option>
+</select></div>
+</div>
+<button onclick="checkExit()">CHECK EXIT CONDITION</button>
+<h2 id="exitMessage" class="blue" style="margin-top:12px">WAITING</h2>
+<p id="exitReason" class="muted">Generate a demo signal first.</p>
+</div>
+
+<!-- PAPER PORTFOLIO -->
+<div class="section">
+<h3>Paper Trading Portfolio</h3>
+<div class="grid">
+<div class="box"><small>Demo Balance</small><div class="value purple" id="balance">₹100000</div></div>
+<div class="box"><small>Demo P/L</small><div class="value green" id="pnl">₹0</div></div>
+<div class="box"><small>Demo Trades</small><div class="value blue" id="trades">0</div></div>
+<div class="box"><small>Position</small><div class="value purple" id="position">NONE</div></div>
+</div>
+<button class="buy" onclick="paperTrade('BUY')">DEMO BUY</button>
+<button class="sell" onclick="paperTrade('SELL')">DEMO SELL</button>
+<button onclick="closeTrade()">CLOSE DEMO POSITION</button>
+<p class="muted">Simulation only. No broker connection or real orders.</p>
+</div>
+
+<!-- ANALYSIS -->
+<div class="section">
+<h3>Technical Analysis</h3>
+<div class="grid">
+<div class="box"><small>EMA</small><div class="value purple">9 / 21</div></div>
+<div class="box"><small>RSI</small><div class="value blue">Momentum</div></div>
+<div class="box"><small>MACD</small><div class="value green">Trend</div></div>
+<div class="box"><small>VWAP</small><div class="value purple">Volume</div></div>
+</div>
+<p class="muted">Indicator values must be checked against the selected chart and timeframe.</p>
+</div>
+
+<!-- SERVER -->
+<div class="section">
+<h3>Backend Status</h3>
+<div id="serverStatus" class="muted">Checking backend...</div>
+<p class="muted">Market Chart: TradingView external widget</p>
+<p class="muted">Trading Mode: Paper only</p>
+<p class="muted">Real Orders: Disabled</p>
 </div>
 
 <div class="footer">
- AI TRADING BOT PRO · ELITE EDITION<br>
- Live chart availability depends on data-provider permissions.<br>
- Signals are educational only, not trading recommendations.
+AI TRADING PRO · ELITE PREMIUM V2<br>
+Educational market analysis only. Not financial advice.
 </div>
 
 </div>
 
 <script>
-const markets = {
- india: [
-  {name:"NIFTY 50",symbol:"NSE:NIFTY"},
-  {name:"BANKNIFTY",symbol:"NSE:BANKNIFTY"},
-  {name:"SENSEX",symbol:"BSE:SENSEX"}
- ],
- forex: [
-  {name:"USD/INR",symbol:"FX_IDC:USDINR"},
-  {name:"EUR/USD",symbol:"FX:EURUSD"},
-  {name:"GBP/USD",symbol:"FX:GBPUSD"},
-  {name:"USD/JPY",symbol:"FX:USDJPY"},
-  {name:"EUR/INR",symbol:"FX_IDC:EURINR"},
-  {name:"GBP/INR",symbol:"FX_IDC:GBPINR"}
- ]
+const markets={
+india:[
+{name:"NIFTY 50",symbol:"NSE:NIFTY"},
+{name:"BANKNIFTY",symbol:"NSE:BANKNIFTY"},
+{name:"SENSEX",symbol:"BSE:SENSEX"}
+],
+forex:[
+{name:"USD/INR",symbol:"FX_IDC:USDINR"},
+{name:"EUR/USD",symbol:"FX:EURUSD"},
+{name:"GBP/USD",symbol:"FX:GBPUSD"},
+{name:"USD/JPY",symbol:"FX:USDJPY"}
+]
 };
 
 let category="india";
 let selected=markets.india[0];
 let timeframe="5";
+let currentSignal="WAIT";
+let levels=null;
 let signalHistory=[];
+let balance=100000;
+let pnl=0;
+let trades=0;
+let paperPosition=null;
 
-const chart=document.getElementById("tradingChart");
-
-const timeframeNames={
- "1":"1 Minute",
- "5":"5 Minutes",
- "15":"15 Minutes",
- "60":"1 Hour",
- "D":"1 Day"
-};
+const $=id=>document.getElementById(id);
 
 function updateChart(){
- const symbol=encodeURIComponent(selected.symbol);
- const interval=encodeURIComponent(timeframe);
+const symbol=encodeURIComponent(selected.symbol);
+$("tradingChart").src=
+"https://s.tradingview.com/widgetembed/?symbol="+symbol+
+"&interval="+timeframe+
+"&theme=dark&style=1&timezone=Asia%2FKolkata"+
+"&hideideas=1&symboledit=1&saveimage=0"+
+"&withdateranges=1&locale=en";
 
- chart.src=
- "https://s.tradingview.com/widgetembed/"+
- "?frameElementId=tradingview_chart"+
- "&symbol="+symbol+
- "&interval="+interval+
- "&hidesidetoolbar=0"+
- "&symboledit=1"+
- "&saveimage=0"+
- "&toolbarbg=%23090d19"+
- "&theme=dark"+
- "&style=1"+
- "&timezone=Asia%2FKolkata"+
- "&withdateranges=1"+
- "&hideideas=1"+
- "&locale=en";
-
- document.getElementById("chartTitle").textContent=selected.name;
- document.getElementById("selectedMarket").textContent=selected.name;
- document.getElementById("selectedTime").textContent=timeframeNames[timeframe];
- document.getElementById("signalMarket").textContent=selected.name;
+$("chartTitle").textContent=selected.name;
+$("signalMarket").textContent=selected.name;
 }
 
-function createItem(market){
- const div=document.createElement("div");
- div.className="watch-item";
-
- const name=document.createElement("b");
- name.textContent=market.name;
-
- const label=document.createElement("small");
- label.textContent=market.symbol;
- label.style.color="#8793ad";
-
- div.append(name,label);
-
- div.addEventListener("click",()=>{
-  selected=market;
-  updateChart();
-
-  document.querySelectorAll(".watch-item").forEach(x=>{
-   x.style.borderColor="";
-  });
-
-  div.style.borderColor="#9275ff";
- });
-
- return div;
+function createItem(m){
+const div=document.createElement("div");
+div.className="watch-item";
+div.innerHTML="<b></b><small></small>";
+div.querySelector("b").textContent=m.name;
+div.querySelector("small").textContent=m.symbol;
+div.addEventListener("click",()=>{
+selected=m;
+updateChart();
+});
+return div;
 }
 
 function setCategory(type,button){
- category=type;
-
- document.querySelectorAll(".tabs button").forEach(b=>{
-  if(b.textContent==="INDIA"||b.textContent==="FOREX"){
-   b.classList.remove("active");
-  }
- });
-
- button.classList.add("active");
-
- const list=markets[type];
- selected=list[0];
-
- const watch=document.getElementById("watchlist");
- watch.replaceChildren();
-
- list.forEach(m=>{
-  watch.appendChild(createItem(m));
- });
-
- updateChart();
+category=type;
+document.querySelectorAll(".tabs button").forEach(b=>{
+if(["INDIA","FOREX"].includes(b.textContent))b.classList.remove("active");
+});
+button.classList.add("active");
+const list=$("watchlist");
+list.replaceChildren();
+markets[type].forEach(m=>list.appendChild(createItem(m)));
+selected=list&&markets[type][0];
+updateChart();
 }
 
-function setTime(value,button){
- timeframe=value;
-
- const parent=button.parentElement;
- parent.querySelectorAll("button").forEach(b=>{
-  b.classList.remove("active");
- });
-
- button.classList.add("active");
- updateChart();
+function setTime(t,button){
+timeframe=t;
+$("timeTabs").querySelectorAll("button").forEach(b=>b.classList.remove("active"));
+button.classList.add("active");
+updateChart();
 }
-
-function loadForex(){
- const list=document.getElementById("forexList");
-
- markets.forex.forEach(m=>{
-  list.appendChild(createItem(m));
- });
-}
-
-// EDUCATIONAL DEMO SIGNAL ENGINE
 
 function generateSignal(){
+const price=Number($("price").value);
+const e9=Number($("ema9").value);
+const e21=Number($("ema21").value);
+const rsi=Number($("rsi").value);
+const macd=$("macd").value;
+const risk=Number($("risk").value);
+const rr=Number($("rr").value);
 
- const ema9Input=document.getElementById("ema9");
- const ema21Input=document.getElementById("ema21");
- const rsiInput=document.getElementById("rsiValue");
- const macd=document.getElementById("macdDirection").value;
+if(![price,e9,e21,rsi,risk,rr].every(Number.isFinite)||
+!$("price").value||!$("ema9").value||
+!$("ema21").value||!$("rsi").value||!macd||
+price<=0||rsi<0||rsi>100||risk<=0||risk>10){
+alert("Please enter valid price and indicator values.");
+return;
+}
 
- const ema9=Number(ema9Input.value);
- const ema21=Number(ema21Input.value);
- const rsi=Number(rsiInput.value);
+let signal="WAIT";
+let reason="Indicators do not show a clear combined direction.";
 
- const result=document.getElementById("signalResult");
- const status=document.getElementById("signalStatus");
- const reason=document.getElementById("signalReason");
+if(e9>e21&&rsi>50&&rsi<70&&macd==="bullish"){
+signal="BUY";
+reason="EMA trend, RSI and MACD are aligned bullish.";
+}
+else if(e9<e21&&rsi<50&&rsi>30&&macd==="bearish"){
+signal="SELL";
+reason="EMA trend, RSI and MACD are aligned bearish.";
+}
 
- if(
-  ema9Input.value==="" ||
-  ema21Input.value==="" ||
-  rsiInput.value==="" ||
-  !macd ||
-  !Number.isFinite(ema9) ||
-  !Number.isFinite(ema21) ||
-  !Number.isFinite(rsi) ||
-  rsi<0 || rsi>100
- ){
-  result.textContent="WAIT FOR DATA";
-  result.className="blue";
-  status.textContent="WAIT";
-  reason.textContent="Please enter valid EMA, RSI and MACD values.";
-  status.style.color="#48a5ff";
-  return;
- }
+currentSignal=signal;
+levels=null;
 
- let signal="WAIT";
- let explanation="Indicators do not show a clear combined direction.";
+if(signal!=="WAIT"){
+const distance=price*risk/100;
+const sign=signal==="BUY"?1:-1;
+levels={
+entry:price,
+stop:price-sign*distance,
+t1:price+sign*distance*rr,
+t2:price+sign*distance*rr*1.5,
+direction:signal
+};
+}
 
- if(ema9>ema21 && rsi>50 && rsi<70 && macd==="bullish"){
-  signal="BUY";
-  explanation="EMA 9 is above EMA 21, RSI is above 50 and MACD is bullish.";
- }
- else if(ema9<ema21 && rsi<50 && rsi>30 && macd==="bearish"){
-  signal="SELL";
-  explanation="EMA 9 is below EMA 21, RSI is below 50 and MACD is bearish.";
- }
+$("signalResult").textContent=signal;
+$("signalStatus").textContent=signal;
+$("signalReason").textContent=reason;
+$("signalResult").className=signal==="BUY"?"green":signal==="SELL"?"red":"blue";
 
- result.textContent=signal;
- status.textContent=signal;
- reason.textContent=explanation;
+if(levels){
+$("entry").textContent=levels.entry.toFixed(2);
+$("target1").textContent=levels.t1.toFixed(2);
+$("target2").textContent=levels.t2.toFixed(2);
+$("stoploss").textContent=levels.stop.toFixed(2);
+$("exitLevel").textContent="Target / SL";
+$("reward").textContent="1 : "+rr;
+$("direction").value=signal;
+}
+else{
+["entry","target1","target2","stoploss","exitLevel","reward"].forEach(id=>$(id).textContent="--");
+}
 
- if(signal==="BUY"){
-  result.className="green";
-  status.style.color="#20d69a";
- }
- else if(signal==="SELL"){
-  result.className="red";
-  status.style.color="#ff637d";
- }
- else{
-  result.className="blue";
-  status.style.color="#48a5ff";
- }
+signalHistory.unshift({
+market:selected.name,signal,time:new Date().toLocaleString("en-IN")
+});
+signalHistory=signalHistory.slice(0,10);
+renderHistory();
+}
 
- const now=new Date().toLocaleString("en-IN");
+function renderHistory(){
+const h=$("history");
+h.replaceChildren();
+signalHistory.forEach(item=>{
+const div=document.createElement("div");
+div.className="history-item";
+const b=document.createElement("b");
+b.textContent=item.market+" — "+item.signal;
+b.style.color=item.signal==="BUY"?"#20d69a":item.signal==="SELL"?"#ff637d":"#48b1ff";
+const small=document.createElement("small");
+small.textContent=item.time;
+small.style.display="block";
+small.style.color="#8794b0";
+div.append(b,small);
+h.appendChild(div);
+});
+if(!signalHistory.length)h.textContent="No signal history.";
+}
 
- signalHistory.unshift({
-  market:selected.name,
-  signal:signal,
-  time:now
- });
+function resetSignal(){
+["price","ema9","ema21","rsi"].forEach(id=>$(id).value="");
+$("macd").value="";
+currentSignal="WAIT";
+levels=null;
+$("signalResult").textContent="WAIT FOR DATA";
+$("signalStatus").textContent="WAIT";
+$("signalReason").textContent="Enter verified indicator values.";
+["entry","target1","target2","stoploss","exitLevel","reward"].forEach(id=>$(id).textContent="--");
+}
 
- if(signalHistory.length>10){
-  signalHistory.pop();
- }
+function checkExit(){
+if(!levels){
+$("exitMessage").textContent="NO ACTIVE SIGNAL";
+$("exitReason").textContent="Generate a valid demo signal first.";
+return;
+}
+const price=Number($("latestPrice").value);
+if(!Number.isFinite(price)||price<=0||!$("latestPrice").value){
+alert("Enter a valid latest observed price.");
+return;
+}
+const long=$("direction").value==="BUY";
+let msg="HOLD / REVIEW";
+let reason="No demo target or stop condition reached.";
 
- const history=document.getElementById("signalHistory");
- history.replaceChildren();
+if(long&&price<=levels.stop||!long&&price>=levels.stop){
+msg="STOP LOSS LEVEL REACHED";
+reason="The calculated demo stop level has been crossed.";
+}
+else if(long&&price>=levels.t1||!long&&price<=levels.t1){
+msg="TARGET 1 REACHED";
+reason="The calculated demo first target has been reached.";
+}
+$("exitMessage").textContent=msg;
+$("exitReason").textContent=reason;
+}
 
- signalHistory.forEach(item=>{
-  const div=document.createElement("div");
-  div.className="history-item";
+function paperTrade(side){
+if(paperPosition){
+alert("Close the existing demo position first.");
+return;
+}
+const price=Number($("price").value);
+if(!Number.isFinite(price)||price<=0||!$("price").value){
+alert("Enter a valid demo price first.");
+return;
+}
+paperPosition={side,price};
+trades++;
+$("position").textContent=side+" @ "+price.toFixed(2);
+$("trades").textContent=trades;
+}
 
-  const title=document.createElement("b");
-  title.textContent=item.market+" - "+item.signal;
-
-  if(item.signal==="BUY")title.style.color="#20d69a";
-  else if(item.signal==="SELL")title.style.color="#ff637d";
-  else title.style.color="#48a5ff";
-
-  const time=document.createElement("small");
-  time.textContent=item.time;
-  time.style.display="block";
-  time.style.color="#8793ad";
-
-  div.append(title,time);
-  history.appendChild(div);
- });
+function closeTrade(){
+if(!paperPosition){
+alert("No demo position is open.");
+return;
+}
+const price=Number($("latestPrice").value);
+if(!Number.isFinite(price)||price<=0||!$("latestPrice").value){
+alert("Enter latest observed price first.");
+return;
+}
+const change=paperPosition.side==="BUY"
+?price-paperPosition.price
+:paperPosition.price-price;
+pnl+=change;
+balance+=change;
+$("pnl").textContent="₹"+pnl.toFixed(2);
+$("balance").textContent="₹"+balance.toFixed(2);
+$("position").textContent="NONE";
+paperPosition=null;
 }
 
 async function checkServer(){
- const status=document.getElementById("serverStatus");
-
- try{
-  const response=await fetch("/api/status");
-
-  if(!response.ok)throw new Error("Server unavailable");
-
-  const data=await response.json();
-
-  status.textContent=
-   "Backend: "+data.status+
-   " | Mode: "+data.mode+
-   " | Real orders: Disabled";
-
- }catch(error){
-  status.textContent=
-   "Backend connection unavailable. Chart widget is separate.";
- }
+try{
+const r=await fetch("/api/status");
+if(!r.ok)throw Error();
+const d=await r.json();
+$("serverStatus").textContent=
+"Backend: "+(d.status||"Connected")+" | Mode: "+(d.mode||"Unknown");
+}catch(e){
+$("serverStatus").textContent=
+"Backend API unavailable. Chart runs separately.";
+}
 }
 
 function load(){
- setCategory("india",document.querySelector(".tabs button"));
- loadForex();
- checkServer();
+const watch=$("watchlist");
+markets.india.forEach(m=>watch.appendChild(createItem(m)));
+markets.forex.forEach(m=>{});
+updateChart();
+checkServer();
 }
 
 load();
