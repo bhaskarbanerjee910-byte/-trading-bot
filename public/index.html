@@ -1,0 +1,77 @@
+
+document.getElementById("targetPrice").innerText=
+"Target: "+targetPrice.toFixed(2);
+
+log("Paper "+type+" opened");
+update();
+}
+
+function checkRisk(){
+if(!position)return;
+
+if(position==="BUY"){
+if(price<=stopPrice){
+closePosition("STOP LOSS");
+}else if(price>=targetPrice){
+closePosition("TARGET");
+}
+}else{
+if(price>=stopPrice){
+closePosition("STOP LOSS");
+}else if(price<=targetPrice){
+closePosition("TARGET");
+}
+}
+}
+
+function closePosition(reason="MANUAL CLOSE"){
+if(!position)return;
+
+let result=position==="BUY"
+? price-entry
+: entry-price;
+
+pnl+=result;
+
+history.unshift(
+reason+" | "+position+
+" | Entry: "+entry.toFixed(2)+
+" | Exit: "+price.toFixed(2)+
+" | P/L: ₹"+result.toFixed(2)
+);
+
+document.getElementById("history").innerHTML=
+history.slice(0,20).join("<br>");
+
+log(reason+" | P/L ₹"+result.toFixed(2));
+
+position=null;
+
+document.getElementById("position").innerText=
+"Position: NONE";
+
+document.getElementById("risk").innerText=
+"Stop Loss: --";
+
+document.getElementById("targetPrice").innerText=
+"Target: --";
+
+update();
+}
+
+document.getElementById("market").onchange=function(){
+price=this.value==="NIFTY 50"?25000:
+this.value==="BANKNIFTY"?55000:80000;
+
+prices=[price];
+update();
+
+log("Market changed: "+this.value);
+};
+
+update();
+</script>
+
+</body>
+</html>
+  
