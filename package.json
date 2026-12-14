@@ -1,9 +1,9 @@
 
 {
-  "name": "trading-bot",
-  "version": "1.0.0",
-  "description": "AI Trading Bot Dashboard",
-  "main": "script.js",
+  "name": "trading-bot-pro",
+  "version": "2.0.0",
+  "description": "AI Trading Bot Pro - Paper Trading Dashboard",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
