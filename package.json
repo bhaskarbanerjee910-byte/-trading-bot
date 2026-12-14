@@ -1,11 +1,12 @@
 
 {
   "name": "trading-bot-pro",
-  "version": "3.0.0",
-  "description": "Trading Bot Paper Trading Dashboard",
+  "version": "4.0.0",
+  "description": "AI Trading Bot Pro V4 - Indian Market and Forex Paper Trading Dashboard",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "node server.js"
   },
   "dependencies": {
     "express": "^4.21.2"
