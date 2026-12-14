@@ -4,484 +4,584 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Trading Pro</title>
+<title>AI Trading Bot Pro - Elite</title>
+
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#f4f6fa;color:#263247;font-family:Arial,sans-serif;padding:16px}
-.container{max-width:1200px;margin:auto}
-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:25px}
-.logo{font-size:25px;font-weight:800;color:#263653}
-.logo span{color:#7284c6}
-.badge{padding:8px 13px;border-radius:30px;background:#e7f7ed;color:#17854d;font-size:11px;font-weight:bold}
-.welcome{margin-bottom:22px}
-.welcome h1{font-size:27px;margin-bottom:7px}
-.welcome p,.muted{color:#8994a5;font-size:13px}
-.card{background:white;border:1px solid #e9edf3;border-radius:16px;padding:19px;margin-bottom:17px;box-shadow:0 4px 17px #26365308}
-.card h3{font-size:16px;margin-bottom:16px}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:17px}
-.market-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.box{background:white;border:1px solid #e8edf4;border-radius:13px;padding:16px;min-width:0}
-.box small{font-size:12px;color:#8a95a5}
-.value{font-size:22px;font-weight:bold;margin-top:10px;overflow-wrap:anywhere}
-.purple{color:#7182c0}
-.green{color:#16965a}
-.red{color:#d74e5b}
-select,input{width:100%;padding:12px;border:1px solid #dfe5ee;border-radius:9px;background:#f8f9fc;color:#273449;margin:7px 0;font-size:14px}
-button{border:0;border-radius:9px;padding:13px 17px;font-weight:bold;cursor:pointer;margin:5px 3px 5px 0;font-size:13px}
-.primary{background:#6d7fc0;color:white}
-.buy{background:#e4f6eb;color:#16854d}
-.sell{background:#fff0e9;color:#bd5b35}
-.stop{background:#ffedef;color:#d34c58}
-button:disabled{opacity:.45;cursor:not-allowed}
-.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.controls button{width:100%}
-.section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
-.chart-wrap{width:100%;overflow:hidden}
-canvas{width:100%;display:block}
-#candleChart{height:300px}
-#rsiChart{height:100px;margin-top:12px}
-#priceChart{height:150px}
-.chart-info{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:#68758b;margin:12px 0}
-.item{padding:11px 0;border-bottom:1px solid #edf0f4;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
-.signal{background:#f5f6fc;padding:15px;border-radius:12px;line-height:2}
-.footer{text-align:center;color:#9ba4b1;font-size:12px;padding:20px}
-@media(max-width:750px){
- .grid{grid-template-columns:repeat(2,1fr)}
- .market-grid{grid-template-columns:1fr}
+
+:root{
+ --bg:#090d19;
+ --panel:#11182a;
+ --panel2:#172139;
+ --border:#26324b;
+ --purple:#9275ff;
+ --blue:#48a5ff;
+ --green:#20d69a;
+ --red:#ff637d;
+ --text:#edf1ff;
+ --muted:#8793ad;
 }
-@media(max-width:430px){
+
+body{
+ background:var(--bg);
+ color:var(--text);
+ font-family:Arial,sans-serif;
+ padding:18px;
+}
+
+.container{max-width:1450px;margin:auto}
+
+header{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:15px;
+ margin-bottom:25px;
+}
+
+.logo{
+ font-size:25px;
+ font-weight:900;
+ letter-spacing:1px;
+}
+
+.logo span{color:var(--purple)}
+
+.online{
+ background:#123b35;
+ color:var(--green);
+ padding:9px 15px;
+ border-radius:30px;
+ font-size:12px;
+}
+
+.welcome{margin-bottom:23px}
+.welcome h1{font-size:28px;margin-bottom:8px}
+.muted{color:var(--muted);font-size:13px}
+
+.section{
+ background:var(--panel);
+ border:1px solid var(--border);
+ border-radius:17px;
+ padding:20px;
+ margin-bottom:18px;
+}
+
+.section h3{font-size:16px;margin-bottom:17px}
+
+.grid{
+ display:grid;
+ grid-template-columns:repeat(4,1fr);
+ gap:13px;
+ margin-bottom:18px;
+}
+
+.market-grid{
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ gap:12px;
+}
+
+.box{
+ background:var(--panel2);
+ border:1px solid var(--border);
+ border-radius:13px;
+ padding:17px;
+ min-width:0;
+}
+
+.box small{color:var(--muted);font-size:12px}
+
+.value{
+ font-size:23px;
+ font-weight:bold;
+ margin-top:10px;
+ overflow-wrap:anywhere;
+}
+
+.purple{color:var(--purple)}
+.green{color:var(--green)}
+.red{color:var(--red)}
+.blue{color:var(--blue)}
+
+.row{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:12px;
+}
+
+select,input{
+ background:#0c1324;
+ border:1px solid var(--border);
+ color:var(--text);
+ border-radius:9px;
+ padding:12px;
+ width:100%;
+ margin:7px 0;
+ outline:none;
+}
+
+button{
+ border:1px solid var(--border);
+ background:#1a2540;
+ color:white;
+ border-radius:9px;
+ padding:11px 15px;
+ cursor:pointer;
+ font-weight:bold;
+ margin:4px 3px 4px 0;
+}
+
+button:hover{border-color:var(--purple)}
+button.active{
+ background:var(--purple);
+ color:white;
+ border-color:var(--purple);
+}
+
+.buy{background:#123d35;color:var(--green)}
+.sell{background:#421e30;color:var(--red)}
+
+.chart-frame{
+ width:100%;
+ height:570px;
+ border-radius:12px;
+ overflow:hidden;
+ background:#0c1324;
+}
+
+.chart-frame iframe{
+ width:100%;
+ height:100%;
+ border:0;
+}
+
+.tabs{
+ display:flex;
+ flex-wrap:wrap;
+ gap:7px;
+ margin-bottom:15px;
+}
+
+.watch{
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ gap:10px;
+}
+
+.watch-item{
+ background:var(--panel2);
+ border:1px solid var(--border);
+ padding:14px;
+ border-radius:11px;
+ cursor:pointer;
+}
+
+.watch-item:hover{border-color:var(--purple)}
+
+.watch-item b{display:block;margin-bottom:7px}
+
+.signal-box{
+ background:linear-gradient(135deg,#1a2240,#241d46);
+ border:1px solid #514184;
+ border-radius:13px;
+ padding:20px;
+ line-height:2;
+}
+
+.status{
+ display:inline-block;
+ background:#27334b;
+ padding:6px 10px;
+ border-radius:20px;
+ font-size:11px;
+}
+
+.footer{
+ text-align:center;
+ color:var(--muted);
+ font-size:12px;
+ padding:25px;
+ line-height:2;
+}
+
+@media(max-width:800px){
+ .grid{grid-template-columns:repeat(2,1fr)}
+ .watch{grid-template-columns:repeat(2,1fr)}
+ .chart-frame{height:470px}
+}
+
+@media(max-width:480px){
  body{padding:10px}
- .card{padding:14px}
- .value{font-size:19px}
+ .section{padding:14px}
  .welcome h1{font-size:23px}
+ .logo{font-size:21px}
+ .chart-frame{height:420px}
+ .value{font-size:19px}
+ .market-grid{grid-template-columns:1fr}
 }
 </style>
 </head>
+
 <body>
 <div class="container">
 
 <header>
  <div class="logo">AI TRADING <span>PRO</span></div>
- <div class="badge" id="status">● DEMO STOPPED</div>
+ <div class="online">● DASHBOARD ONLINE</div>
 </header>
 
 <div class="welcome">
- <h1>Trading Dashboard</h1>
- <p>Premium Market Analysis & Paper Trading</p>
+ <h1>Elite Trading Terminal</h1>
+ <p class="muted">India Market · Forex · Technical Analysis</p>
 </div>
 
-<div class="card">
- <div class="section-head">
+<!-- MARKET OVERVIEW -->
+
+<div class="section">
+ <div class="row">
   <h3>Market Overview</h3>
-  <span class="badge">SIMULATED</span>
+  <span class="status">MARKET WATCH</span>
  </div>
+
  <div class="market-grid">
-  <div class="box"><small>NIFTY 50</small><div class="value purple" id="nifty">25000.00</div><small>Demo price</small></div>
-  <div class="box"><small>BANKNIFTY</small><div class="value purple" id="bank">55000.00</div><small>Demo price</small></div>
-  <div class="box"><small>SENSEX</small><div class="value purple" id="sensex">80000.00</div><small>Demo price</small></div>
+
+  <div class="box">
+   <small>NIFTY 50</small>
+   <div class="value purple">NIFTY</div>
+   <small>India Index</small>
+  </div>
+
+  <div class="box">
+   <small>BANK NIFTY</small>
+   <div class="value blue">BANKNIFTY</div>
+   <small>Banking Index</small>
+  </div>
+
+  <div class="box">
+   <small>SENSEX</small>
+   <div class="value green">SENSEX</div>
+   <small>BSE Index</small>
+  </div>
+
  </div>
 </div>
 
-<div class="grid">
- <div class="box"><small>Total P/L</small><div class="value green" id="pnl">₹0.00</div></div>
- <div class="box"><small>Total Trades</small><div class="value purple" id="trades">0</div></div>
- <div class="box"><small>Open Position</small><div class="value purple" id="position">NONE</div></div>
- <div class="box"><small>Market Trend</small><div class="value purple" id="trend">WAIT</div></div>
-</div>
+<!-- CHART -->
 
-<div class="card">
- <h3>Market Selection</h3>
- <select id="market">
-  <option>NIFTY 50</option>
-  <option>BANKNIFTY</option>
-  <option>SENSEX</option>
-  <option>EUR/USD</option>
-  <option>GBP/USD</option>
-  <option>USD/JPY</option>
- </select>
- <p class="muted" id="feed">Simulated market data only</p>
- <div class="value purple" id="price">25000.00</div>
-</div>
+<div class="section">
 
-<div class="card">
- <div class="section-head"><h3>Bot Control</h3><span class="badge">PAPER MODE</span></div>
- <div class="controls">
-  <button class="primary" onclick="startBot()">▶ START DEMO</button>
-  <button class="stop" onclick="stopBot()">■ STOP BOT</button>
+ <div class="row">
+  <div>
+   <h3>Live Market Chart</h3>
+   <p class="muted">TradingView Market Data</p>
+  </div>
+  <span class="status">EXTERNAL LIVE FEED</span>
  </div>
- <p class="item" id="botmessage">Simulator stopped.</p>
- <label><input id="autoMode" type="checkbox" style="width:auto;margin-right:7px"> Enable Automatic Demo Trading</label>
-</div>
 
-<div class="card">
- <h3>Professional Candlestick Chart</h3>
- <div class="chart-info">
-  <span style="color:#15965b">● Bullish</span>
-  <span style="color:#d74e5b">● Bearish</span>
-  <span>EMA 9 / EMA 21</span>
+ <div class="tabs">
+  <button class="active" onclick="setCategory('india',this)">INDIA</button>
+  <button onclick="setCategory('forex',this)">FOREX</button>
  </div>
- <div class="chart-wrap">
-  <canvas id="candleChart" width="900" height="300"></canvas>
+
+ <div class="watch" id="watchlist"></div>
+
+ <div style="margin-top:17px">
+  <div class="row">
+   <h3 id="chartTitle">NIFTY 50</h3>
+   <span class="status" id="chartStatus">TradingView</span>
+  </div>
+
+  <div class="tabs">
+   <button onclick="setTime('1',this)">1m</button>
+   <button class="active" onclick="setTime('5',this)">5m</button>
+   <button onclick="setTime('15',this)">15m</button>
+   <button onclick="setTime('60',this)">1H</button>
+   <button onclick="setTime('D',this)">1D</button>
+  </div>
+
+  <div class="chart-frame">
+   <iframe
+    id="tradingChart"
+    title="TradingView Market Chart"
+    src="https://s.tradingview.com/widgetembed/?frameElementId=tradingview_chart&symbol=NSE%3ANIFTY&interval=5&hidesidetoolbar=0&symboledit=1&saveimage=0&toolbarbg=%23090d19&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&hideideas=1&locale=en"
+    allowfullscreen>
+   </iframe>
+  </div>
+
+  <p class="muted" style="margin-top:12px">
+   Chart data availability and delay depend on TradingView
+   and the exchange data provider.
+  </p>
  </div>
- <p class="item" id="ohlc">Open: -- | High: -- | Low: -- | Close: --</p>
- <p class="item" id="candleSignal">Waiting for candles...</p>
+
 </div>
 
-<div class="card">
- <h3>RSI Indicator</h3>
- <canvas id="rsiChart" width="900" height="120"></canvas>
- <p class="item">RSI: <b id="rsi">50</b></p>
+<!-- FOREX -->
+
+<div class="section">
+ <h3>Forex Market Watch</h3>
+ <div class="watch" id="forexList"></div>
 </div>
 
-<div class="card">
- <h3>Price Movement</h3>
- <canvas id="priceChart" width="900" height="180"></canvas>
-</div>
+<!-- INDICATORS -->
 
-<div class="card">
- <h3>AI Market Analysis</h3>
- <div class="signal">
-  <p id="signal">Waiting for simulated data...</p>
-  <p id="average">EMA 9: -- | EMA 21: --</p>
-  <p>Trend: <b id="analysisTrend">WAIT</b></p>
- </div>
-</div>
+<div class="section">
+ <h3>Technical Analysis</h3>
 
-<div class="card">
- <h3>Risk Management</h3>
- <label>Stop Loss (%)</label>
- <input id="sl" type="number" value="1" min="0.1" max="5" step="0.1">
- <label>Target (%)</label>
- <input id="target" type="number" value="2" min="0.1" max="10" step="0.1">
- <p id="risk" class="item">Risk monitoring inactive.</p>
-</div>
-
-<div class="card">
- <h3>Paper Trading</h3>
- <button class="buy" onclick="trade('BUY')">DEMO BUY</button>
- <button class="sell" onclick="trade('SELL')">DEMO SELL</button>
- <button class="stop" onclick="closePosition()">CLOSE POSITION</button>
- <p class="item" id="entry">Entry: --</p>
- <p class="item" id="slprice">Stop Loss: --</p>
- <p class="item" id="targetprice">Target: --</p>
-</div>
-
-<div class="card">
- <h3>Trade History</h3>
- <div id="history">No trades yet.</div>
-</div>
-
-<div class="card">
- <h3>Daily Report</h3>
  <div class="grid">
-  <div class="box"><small>Total Trades</small><div class="value purple" id="dailytrades">0</div></div>
-  <div class="box"><small>Daily P/L</small><div class="value green" id="dailypnl">₹0.00</div></div>
+  <div class="box">
+   <small>EMA</small>
+   <div class="value purple">9 / 21</div>
+   <small>Moving Average</small>
+  </div>
+
+  <div class="box">
+   <small>RSI</small>
+   <div class="value blue">Chart</div>
+   <small>Momentum</small>
+  </div>
+
+  <div class="box">
+   <small>MACD</small>
+   <div class="value green">Chart</div>
+   <small>Trend Momentum</small>
+  </div>
+
+  <div class="box">
+   <small>VWAP</small>
+   <div class="value purple">Chart</div>
+   <small>Volume Weighted Price</small>
+  </div>
+ </div>
+
+ <p class="muted">
+  Add EMA, RSI, MACD and VWAP from the Indicators
+  menu inside the TradingView chart.
+ </p>
+</div>
+
+<!-- MARKET ANALYSIS -->
+
+<div class="section">
+ <h3>AI Market Observation</h3>
+
+ <div class="signal-box">
+  <div class="row">
+   <b>Market Analysis</b>
+   <span class="status">MANUAL REVIEW</span>
+  </div>
+
+  <p>Selected Market: <b id="selectedMarket">NIFTY 50</b></p>
+  <p>Chart Timeframe: <b id="selectedTime">5 Minutes</b></p>
+  <p>Trend: <b class="purple">Awaiting chart analysis</b></p>
+  <p>Signal: <b class="blue">WAIT FOR DATA</b></p>
+  <p class="muted">
+   This panel does not generate verified live AI signals.
+   Review the chart and indicators independently.
+  </p>
  </div>
 </div>
 
-<div class="card">
- <h3>System Activity</h3>
- <div id="log">Dashboard ready.</div>
+<!-- PAPER TRADING -->
+
+<div class="section">
+ <div class="row">
+  <h3>Paper Trading Portfolio</h3>
+  <span class="status">SIMULATION ONLY</span>
+ </div>
+
+ <div class="grid">
+  <div class="box">
+   <small>Demo Balance</small>
+   <div class="value purple" id="balance">₹100000</div>
+  </div>
+
+  <div class="box">
+   <small>Demo P/L</small>
+   <div class="value green" id="pnl">₹0</div>
+  </div>
+
+  <div class="box">
+   <small>Demo Trades</small>
+   <div class="value blue" id="trades">0</div>
+  </div>
+
+  <div class="box">
+   <small>Position</small>
+   <div class="value purple" id="position">NONE</div>
+  </div>
+ </div>
+
+ <p class="muted">
+  Demo ledger only. It does not send orders or connect
+  to a broker.
+ </p>
+</div>
+
+<!-- ACTIVITY -->
+
+<div class="section">
+ <h3>System Information</h3>
+ <div class="item" id="serverStatus">Checking server...</div>
+ <div class="item">Market Chart: TradingView embedded widget</div>
+ <div class="item">Trading Mode: Paper / Observation</div>
+ <div class="item">Real Orders: Disabled</div>
 </div>
 
 <div class="footer">
- AI TRADING PRO · DEMO VERSION<br>
- Simulated prices, indicators and trades only.<br>
- No live market feed or real orders.
+ AI TRADING BOT PRO · ELITE EDITION<br>
+ Live chart availability depends on data-provider permissions.<br>
+ Market analysis is informational, not a trading recommendation.
 </div>
+
 </div>
 
 <script>
-const bases={
- "NIFTY 50":25000,
- "BANKNIFTY":55000,
- "SENSEX":80000,
- "EUR/USD":1.08,
- "GBP/USD":1.27,
- "USD/JPY":150
+const markets = {
+ india: [
+  {name:"NIFTY 50",symbol:"NSE:NIFTY"},
+  {name:"BANKNIFTY",symbol:"NSE:BANKNIFTY"},
+  {name:"SENSEX",symbol:"BSE:SENSEX"}
+ ],
+ forex: [
+  {name:"USD/INR",symbol:"FX_IDC:USDINR"},
+  {name:"EUR/USD",symbol:"FX:EURUSD"},
+  {name:"GBP/USD",symbol:"FX:GBPUSD"},
+  {name:"USD/JPY",symbol:"FX:USDJPY"},
+  {name:"EUR/INR",symbol:"FX_IDC:EURINR"},
+  {name:"GBP/INR",symbol:"FX_IDC:GBPINR"}
+ ]
 };
 
-let market="NIFTY 50";
-let price=bases[market];
-let running=false,timer=null;
-let pnl=0,trades=0,position=null;
-let entry=0,stopPrice=0,targetPrice=0;
-let candles=[],prices=[],history=[];
-let lastSignal="WAIT";
-let lastAutoTrade=0;
-let autoCooldown=5;
-let currentRSI=50;
+let category="india";
+let selected=markets.india[0];
+let timeframe="5";
 
-const el=id=>document.getElementById(id);
-const fx=()=>market.includes("/");
+const chart=document.getElementById("tradingChart");
 
-function format(v){
- return v.toFixed(fx()?5:2);
+const timeframeNames={
+ "1":"1 Minute",
+ "5":"5 Minutes",
+ "15":"15 Minutes",
+ "60":"1 Hour",
+ "D":"1 Day"
+};
+
+function updateChart(){
+ const symbol=encodeURIComponent(selected.symbol);
+ const interval=encodeURIComponent(timeframe);
+
+ chart.src=
+ "https://s.tradingview.com/widgetembed/"+
+ "?frameElementId=tradingview_chart"+
+ "&symbol="+symbol+
+ "&interval="+interval+
+ "&hidesidetoolbar=0"+
+ "&symboledit=1"+
+ "&saveimage=0"+
+ "&toolbarbg=%23090d19"+
+ "&theme=dark"+
+ "&style=1"+
+ "&timezone=Asia%2FKolkata"+
+ "&withdateranges=1"+
+ "&hideideas=1"+
+ "&locale=en";
+
+ document.getElementById("chartTitle").textContent=selected.name;
+ document.getElementById("selectedMarket").textContent=selected.name;
+ document.getElementById("selectedTime").textContent=timeframeNames[timeframe];
 }
 
-function log(msg){
- let d=document.createElement("div");
- d.className="item";
- d.textContent=new Date().toLocaleTimeString()+" - "+msg;
- el("log").prepend(d);
+function createItem(market){
+ const div=document.createElement("div");
+ div.className="watch-item";
+ const name=document.createElement("b");
+ name.textContent=market.name;
+ const label=document.createElement("small");
+ label.textContent=market.symbol;
+ label.style.color="#8793ad";
+ div.append(name,label);
+ div.addEventListener("click",()=>{
+  selected=market;
+  updateChart();
+  document.querySelectorAll(".watch-item").forEach(x=>{
+   x.style.borderColor="";
+  });
+  div.style.borderColor="#9275ff";
+ });
+ return div;
 }
 
-function ema(period){
- if(!candles.length)return price;
- let values=candles.map(c=>c.close);
- let k=2/(period+1);
- let result=values[0];
- for(let v of values.slice(1))result=v*k+result*(1-k);
- return result;
-}
+function setCategory(type,button){
+ category=type;
 
-function getRSI(){
- if(candles.length<2)return 50;
- let data=candles.slice(-15);
- let gains=0,losses=0;
- for(let i=1;i<data.length;i++){
-  let diff=data[i].close-data[i-1].close;
-  if(diff>0)gains+=diff;
-  else losses+=Math.abs(diff);
- }
- if(losses===0)return 100;
- return 100-100/(1+gains/losses);
-}
-
-function makeCandle(){
- let open=price;
- let change=(Math.random()-.49)*(fx()?.001:25);
- let close=Math.max(.00001,open+change);
- let high=Math.max(open,close)+Math.random()*(fx()?.0002:7);
- let low=Math.min(open,close)-Math.random()*(fx()?.0002:7);
- candles.push({open,high,low,close});
- if(candles.length>60)candles.shift();
- price=close;
- prices.push(price);
- if(prices.length>60)prices.shift();
-}
-
-function drawCandles(){
- let c=el("candleChart"),ctx=c.getContext("2d");
- let w=c.width,h=c.height;
- ctx.clearRect(0,0,w,h);
- if(!candles.length)return;
-
- let min=Math.min(...candles.map(x=>x.low));
- let max=Math.max(...candles.map(x=>x.high));
- let range=max-min||1;
- let Y=v=>h-20-(v-min)/range*(h-40);
- ctx.strokeStyle="#edf0f4";
- for(let i=1;i<5;i++){
-  let y=i*h/5;
-  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();
- }
-
- let step=w/candles.length;
- candles.forEach((d,i)=>{
-  let x=i*step+step/2;
-  let col=d.close>=d.open?"#169b60":"#d74e5b";
-  ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=2;
-  ctx.beginPath();ctx.moveTo(x,Y(d.high));ctx.lineTo(x,Y(d.low));ctx.stroke();
-  let top=Y(Math.max(d.open,d.close));
-  let bottom=Y(Math.min(d.open,d.close));
-  ctx.fillRect(x-step*.3,top,Math.max(3,step*.6),Math.max(2,bottom-top));
+ document.querySelectorAll(".tabs button").forEach(b=>{
+  if(b.textContent==="INDIA"||b.textContent==="FOREX"){
+   b.classList.remove("active");
+  }
  });
 
- drawEMA(ctx,w,h,min,range,9,"#667bc4");
- drawEMA(ctx,w,h,min,range,21,"#e39b48");
+ button.classList.add("active");
 
- let d=candles[candles.length-1];
- el("ohlc").textContent="Open: "+format(d.open)+" | High: "+format(d.high)+" | Low: "+format(d.low)+" | Close: "+format(d.close);
- el("candleSignal").textContent=d.close>=d.open?"Latest candle: Bullish (Demo)":"Latest candle: Bearish (Demo)";
-}
+ const list=markets[type];
+ selected=list[0];
 
-function drawEMA(ctx,w,h,min,range,period,color){
- if(candles.length<period)return;
- let values=candles.map(x=>x.close);
- let k=2/(period+1),v=values[0];
- let result=[];
- values.forEach(x=>{v=x*k+v*(1-k);result.push(v);});
- ctx.beginPath();
- result.forEach((x,i)=>{
-  let px=i*w/(candles.length-1||1);
-  let py=h-20-(x-min)/range*(h-40);
-  if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+ const watch=document.getElementById("watchlist");
+ watch.replaceChildren();
+
+ list.forEach(m=>{
+  watch.appendChild(createItem(m));
  });
- ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+
+ updateChart();
 }
 
-function drawRSI(){
- let c=el("rsiChart"),ctx=c.getContext("2d");
- ctx.clearRect(0,0,c.width,c.height);
- ctx.strokeStyle="#edf0f4";
- [30,50,70].forEach(v=>{
-  let y=c.height-(v/100)*c.height;
-  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(c.width,y);ctx.stroke();
+function setTime(value,button){
+ timeframe=value;
+
+ const parent=button.parentElement;
+ parent.querySelectorAll("button").forEach(b=>{
+  b.classList.remove("active");
  });
- if(candles.length<2)return;
- ctx.beginPath();
- candles.forEach((d,i)=>{
-  let v=getRSI();
-  let y=c.height-(v/100)*c.height;
-  let x=i*c.width/(candles.length-1);
-  if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+
+ button.classList.add("active");
+ updateChart();
+}
+
+function loadForex(){
+ const list=document.getElementById("forexList");
+ markets.forex.forEach(m=>{
+  list.appendChild(createItem(m));
  });
- ctx.strokeStyle="#7183c4";ctx.lineWidth=2;ctx.stroke();
 }
 
-function drawPrice(){
- let c=el("priceChart"),ctx=c.getContext("2d");
- ctx.clearRect(0,0,c.width,c.height);
- if(prices.length<2)return;
- let min=Math.min(...prices),max=Math.max(...prices);
- let range=max-min||1;
- ctx.beginPath();
- prices.forEach((v,i)=>{
-  let x=i*c.width/(prices.length-1);
-  let y=c.height-10-(v-min)/range*(c.height-20);
-  if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
- });
- ctx.strokeStyle="#7183c4";ctx.lineWidth=3;ctx.stroke();
-}
-
-function analyze(){
- let e9=ema(9),e21=ema(21);
- currentRSI=getRSI();
- let trend=e9>e21?"UP":e9<e21?"DOWN":"NEUTRAL";
- let signal=trend==="UP"&&currentRSI<70?"BUY WATCH":
- trend==="DOWN"&&currentRSI>30?"SELL WATCH":"WAIT";
- lastSignal=signal;
- el("rsi").textContent=currentRSI.toFixed(1);
- el("average").textContent="EMA 9: "+format(e9)+" | EMA 21: "+format(e21);
- el("trend").textContent=trend;
- el("analysisTrend").textContent=trend;
- el("signal").textContent=signal+" (DEMO INDICATOR)";
-}
-
-function update(){
- el("price").textContent=format(price);
- el("pnl").textContent="₹"+pnl.toFixed(2);
- el("pnl").className="value "+(pnl>=0?"green":"red");
- el("trades").textContent=trades;
- el("dailytrades").textContent=trades;
- el("dailypnl").textContent="₹"+pnl.toFixed(2);
- el("dailypnl").className="value "+(pnl>=0?"green":"red");
- el("position").textContent=position||"NONE";
-
- el("nifty").textContent=market==="NIFTY 50"?format(price):"Demo";
- el("bank").textContent=market==="BANKNIFTY"?format(price):"Demo";
- el("sensex").textContent=market==="SENSEX"?format(price):"Demo";
-}
-
-function startBot(){
- if(running)return;
- running=true;
- el("status").textContent="● DEMO RUNNING";
- el("botmessage").textContent="Simulator running.";
- log("Demo started");
- timer=setInterval(()=>{
-  makeCandle();
-  analyze();
-  drawCandles();
-  drawRSI();
-  drawPrice();
-  checkRisk();
-  if(el("autoMode").checked)autoTrade();
-  update();
- },1000);
-}
-
-function stopBot(){
- running=false;
- clearInterval(timer);
- el("status").textContent="● DEMO STOPPED";
- el("botmessage").textContent="Simulator stopped.";
- log("Demo stopped");
-}
-
-function trade(type){
- if(!running){log("Start demo first");return;}
- if(position){log("Close existing position first");return;}
-
- let sl=Number(el("sl").value),tg=Number(el("target").value);
- if(!Number.isFinite(sl)||!Number.isFinite(tg)||sl<=0||tg<=0||sl>5||tg>10){
-  log("Invalid risk settings");return;
- }
- position=type;
- entry=price;
- stopPrice=type==="BUY"?entry*(1-sl/100):entry*(1+sl/100);
- targetPrice=type==="BUY"?entry*(1+tg/100):entry*(1-tg/100);
- trades++;
- el("entry").textContent="Entry: "+format(entry);
- el("slprice").textContent="Stop Loss: "+format(stopPrice);
- el("targetprice").textContent="Target: "+format(targetPrice);
- el("risk").textContent="Automatic demo risk monitoring active.";
- log("Demo "+type+" opened at "+format(entry));
- update();
-}
-
-function autoTrade(){
- if(position||!running||candles.length<22)return;
- if(Date.now()-lastAutoTrade<autoCooldown*1000)return;
- if(lastSignal==="BUY WATCH"){
-  trade("BUY");lastAutoTrade=Date.now();
- }else if(lastSignal==="SELL WATCH"){
-  trade("SELL");lastAutoTrade=Date.now();
+async function checkServer(){
+ const status=document.getElementById("serverStatus");
+ try{
+  const response=await fetch("/api/status");
+  if(!response.ok)throw new Error("Server unavailable");
+  const data=await response.json();
+  status.textContent=
+   "Backend: "+data.status+
+   " | Mode: "+data.mode+
+   " | Real orders: Disabled";
+ }catch(error){
+  status.textContent=
+   "Backend connection unavailable. Chart widget is separate.";
  }
 }
 
-function checkRisk(){
- if(!position)return;
- if(position==="BUY"){
-  if(price<=stopPrice)closePosition("STOP LOSS");
-  else if(price>=targetPrice)closePosition("TARGET");
- }else{
-  if(price>=stopPrice)closePosition("STOP LOSS");
-  else if(price<=targetPrice)closePosition("TARGET");
- }
+function load(){
+ setCategory("india",document.querySelector(".tabs button"));
+ loadForex();
+ checkServer();
 }
 
-function closePosition(reason="MANUAL CLOSE"){
- if(!position)return;
- let result=position==="BUY"?price-entry:entry-price;
- pnl+=result;
- history.unshift({reason,type:position,entry,exit:price,result});
- let box=el("history");box.replaceChildren();
- history.slice(0,20).forEach(item=>{
-  let d=document.createElement("div");d.className="item";
-  d.textContent=item.reason+" | "+item.type+" | Entry "+format(item.entry)+" | Exit "+format(item.exit)+" | P/L "+item.result.toFixed(3);
-  box.appendChild(d);
- });
- log(reason+" | Demo P/L "+result.toFixed(3));
- position=null;
- el("entry").textContent="Entry: --";
- el("slprice").textContent="Stop Loss: --";
- el("targetprice").textContent="Target: --";
- el("risk").textContent="Risk monitoring inactive.";
- update();
-}
-
-el("market").addEventListener("change",function(){
- if(position){
-  log("Close position before changing market");
-  this.value=market;return;
- }
- market=this.value;
- price=bases[market];
- candles=[];prices=[];
- makeCandle();analyze();
- drawCandles();drawRSI();drawPrice();update();
- el("feed").textContent=market+" - SIMULATED DATA ONLY";
- log("Market changed to "+market);
-});
-
-makeCandle();
-analyze();
-drawCandles();
-drawRSI();
-drawPrice();
-update();
+load();
 </script>
 </body>
 </html>
