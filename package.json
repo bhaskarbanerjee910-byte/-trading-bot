@@ -1,18 +1,15 @@
-
 {
   "name": "trading-bot-pro",
   "version": "5.0.0",
-  "description": "AI Trading Pro V5 - Indian Market and Forex",
+  "description": "AI Trading Bot Pro V5",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js"
+    "start": "node server.js"
   },
   "dependencies": {
     "express": "^4.21.2",
     "dotenv": "^16.4.7",
     "axios": "^1.7.9",
-    "ws": "^8.18.0",
-    "smartapi-javascript": "latest"
+    "ws": "^8.18.0"
   }
 }
