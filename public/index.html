@@ -40,12 +40,7 @@ header{
  margin-bottom:25px;
 }
 
-.logo{
- font-size:25px;
- font-weight:900;
- letter-spacing:1px;
-}
-
+.logo{font-size:25px;font-weight:900;letter-spacing:1px}
 .logo span{color:var(--purple)}
 
 .online{
@@ -58,7 +53,7 @@ header{
 
 .welcome{margin-bottom:23px}
 .welcome h1{font-size:28px;margin-bottom:8px}
-.muted{color:var(--muted);font-size:13px}
+.muted{color:var(--muted);font-size:13px;line-height:1.7}
 
 .section{
  background:var(--panel);
@@ -153,18 +148,9 @@ button.active{
  background:#0c1324;
 }
 
-.chart-frame iframe{
- width:100%;
- height:100%;
- border:0;
-}
+.chart-frame iframe{width:100%;height:100%;border:0}
 
-.tabs{
- display:flex;
- flex-wrap:wrap;
- gap:7px;
- margin-bottom:15px;
-}
+.tabs{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:15px}
 
 .watch{
  display:grid;
@@ -181,7 +167,6 @@ button.active{
 }
 
 .watch-item:hover{border-color:var(--purple)}
-
 .watch-item b{display:block;margin-bottom:7px}
 
 .signal-box{
@@ -206,6 +191,14 @@ button.active{
  font-size:12px;
  padding:25px;
  line-height:2;
+}
+
+.history-item{
+ background:var(--panel2);
+ border:1px solid var(--border);
+ border-radius:10px;
+ padding:12px;
+ margin-bottom:8px;
 }
 
 @media(max-width:800px){
@@ -248,7 +241,6 @@ button.active{
  </div>
 
  <div class="market-grid">
-
   <div class="box">
    <small>NIFTY 50</small>
    <div class="value purple">NIFTY</div>
@@ -266,14 +258,12 @@ button.active{
    <div class="value green">SENSEX</div>
    <small>BSE Index</small>
   </div>
-
  </div>
 </div>
 
 <!-- CHART -->
 
 <div class="section">
-
  <div class="row">
   <div>
    <h3>Live Market Chart</h3>
@@ -317,7 +307,6 @@ button.active{
    and the exchange data provider.
   </p>
  </div>
-
 </div>
 
 <!-- FOREX -->
@@ -362,6 +351,63 @@ button.active{
   Add EMA, RSI, MACD and VWAP from the Indicators
   menu inside the TradingView chart.
  </p>
+</div>
+
+<!-- BUY SELL SIGNAL CENTER -->
+
+<div class="section">
+ <div class="row">
+  <h3>BUY / SELL Signal Center</h3>
+  <span class="status">EDUCATIONAL DEMO</span>
+ </div>
+
+ <div class="signal-box">
+  <div class="row">
+   <b id="signalMarket">NIFTY 50</b>
+   <span class="status" id="signalStatus">WAIT</span>
+  </div>
+
+  <div class="grid" style="margin-top:15px">
+   <div class="box">
+    <small>EMA 9</small>
+    <input id="ema9" type="number" step="any" placeholder="Enter EMA 9">
+   </div>
+
+   <div class="box">
+    <small>EMA 21</small>
+    <input id="ema21" type="number" step="any" placeholder="Enter EMA 21">
+   </div>
+
+   <div class="box">
+    <small>RSI</small>
+    <input id="rsiValue" type="number" min="0" max="100" placeholder="Enter RSI">
+   </div>
+
+   <div class="box">
+    <small>MACD Direction</small>
+    <select id="macdDirection">
+     <option value="">Select MACD</option>
+     <option value="bullish">Bullish</option>
+     <option value="bearish">Bearish</option>
+    </select>
+   </div>
+  </div>
+
+  <button onclick="generateSignal()">GENERATE SIGNAL</button>
+
+  <h2 id="signalResult" class="blue" style="margin-top:15px">
+   WAIT FOR DATA
+  </h2>
+
+  <p id="signalReason" class="muted">
+   Enter indicator values to generate an educational demo signal.
+  </p>
+ </div>
+
+ <h3 style="margin-top:20px">Signal History</h3>
+ <div id="signalHistory" class="muted">
+  No signals generated yet.
+ </div>
 </div>
 
 <!-- MARKET ANALYSIS -->
@@ -417,25 +463,24 @@ button.active{
  </div>
 
  <p class="muted">
-  Demo ledger only. It does not send orders or connect
-  to a broker.
+  Demo ledger only. It does not send orders or connect to a broker.
  </p>
 </div>
 
-<!-- ACTIVITY -->
+<!-- SYSTEM INFORMATION -->
 
 <div class="section">
  <h3>System Information</h3>
- <div class="item" id="serverStatus">Checking server...</div>
- <div class="item">Market Chart: TradingView embedded widget</div>
- <div class="item">Trading Mode: Paper / Observation</div>
- <div class="item">Real Orders: Disabled</div>
+ <div id="serverStatus" class="muted">Checking server...</div>
+ <p class="muted">Market Chart: TradingView embedded widget</p>
+ <p class="muted">Trading Mode: Paper / Observation</p>
+ <p class="muted">Real Orders: Disabled</p>
 </div>
 
 <div class="footer">
  AI TRADING BOT PRO · ELITE EDITION<br>
  Live chart availability depends on data-provider permissions.<br>
- Market analysis is informational, not a trading recommendation.
+ Signals are educational only, not trading recommendations.
 </div>
 
 </div>
@@ -460,6 +505,7 @@ const markets = {
 let category="india";
 let selected=markets.india[0];
 let timeframe="5";
+let signalHistory=[];
 
 const chart=document.getElementById("tradingChart");
 
@@ -494,25 +540,33 @@ function updateChart(){
  document.getElementById("chartTitle").textContent=selected.name;
  document.getElementById("selectedMarket").textContent=selected.name;
  document.getElementById("selectedTime").textContent=timeframeNames[timeframe];
+ document.getElementById("signalMarket").textContent=selected.name;
 }
 
 function createItem(market){
  const div=document.createElement("div");
  div.className="watch-item";
+
  const name=document.createElement("b");
  name.textContent=market.name;
+
  const label=document.createElement("small");
  label.textContent=market.symbol;
  label.style.color="#8793ad";
+
  div.append(name,label);
+
  div.addEventListener("click",()=>{
   selected=market;
   updateChart();
+
   document.querySelectorAll(".watch-item").forEach(x=>{
    x.style.borderColor="";
   });
+
   div.style.borderColor="#9275ff";
  });
+
  return div;
 }
 
@@ -554,21 +608,127 @@ function setTime(value,button){
 
 function loadForex(){
  const list=document.getElementById("forexList");
+
  markets.forex.forEach(m=>{
   list.appendChild(createItem(m));
  });
 }
 
+// EDUCATIONAL DEMO SIGNAL ENGINE
+
+function generateSignal(){
+
+ const ema9Input=document.getElementById("ema9");
+ const ema21Input=document.getElementById("ema21");
+ const rsiInput=document.getElementById("rsiValue");
+ const macd=document.getElementById("macdDirection").value;
+
+ const ema9=Number(ema9Input.value);
+ const ema21=Number(ema21Input.value);
+ const rsi=Number(rsiInput.value);
+
+ const result=document.getElementById("signalResult");
+ const status=document.getElementById("signalStatus");
+ const reason=document.getElementById("signalReason");
+
+ if(
+  ema9Input.value==="" ||
+  ema21Input.value==="" ||
+  rsiInput.value==="" ||
+  !macd ||
+  !Number.isFinite(ema9) ||
+  !Number.isFinite(ema21) ||
+  !Number.isFinite(rsi) ||
+  rsi<0 || rsi>100
+ ){
+  result.textContent="WAIT FOR DATA";
+  result.className="blue";
+  status.textContent="WAIT";
+  reason.textContent="Please enter valid EMA, RSI and MACD values.";
+  status.style.color="#48a5ff";
+  return;
+ }
+
+ let signal="WAIT";
+ let explanation="Indicators do not show a clear combined direction.";
+
+ if(ema9>ema21 && rsi>50 && rsi<70 && macd==="bullish"){
+  signal="BUY";
+  explanation="EMA 9 is above EMA 21, RSI is above 50 and MACD is bullish.";
+ }
+ else if(ema9<ema21 && rsi<50 && rsi>30 && macd==="bearish"){
+  signal="SELL";
+  explanation="EMA 9 is below EMA 21, RSI is below 50 and MACD is bearish.";
+ }
+
+ result.textContent=signal;
+ status.textContent=signal;
+ reason.textContent=explanation;
+
+ if(signal==="BUY"){
+  result.className="green";
+  status.style.color="#20d69a";
+ }
+ else if(signal==="SELL"){
+  result.className="red";
+  status.style.color="#ff637d";
+ }
+ else{
+  result.className="blue";
+  status.style.color="#48a5ff";
+ }
+
+ const now=new Date().toLocaleString("en-IN");
+
+ signalHistory.unshift({
+  market:selected.name,
+  signal:signal,
+  time:now
+ });
+
+ if(signalHistory.length>10){
+  signalHistory.pop();
+ }
+
+ const history=document.getElementById("signalHistory");
+ history.replaceChildren();
+
+ signalHistory.forEach(item=>{
+  const div=document.createElement("div");
+  div.className="history-item";
+
+  const title=document.createElement("b");
+  title.textContent=item.market+" - "+item.signal;
+
+  if(item.signal==="BUY")title.style.color="#20d69a";
+  else if(item.signal==="SELL")title.style.color="#ff637d";
+  else title.style.color="#48a5ff";
+
+  const time=document.createElement("small");
+  time.textContent=item.time;
+  time.style.display="block";
+  time.style.color="#8793ad";
+
+  div.append(title,time);
+  history.appendChild(div);
+ });
+}
+
 async function checkServer(){
  const status=document.getElementById("serverStatus");
+
  try{
   const response=await fetch("/api/status");
+
   if(!response.ok)throw new Error("Server unavailable");
+
   const data=await response.json();
+
   status.textContent=
    "Backend: "+data.status+
    " | Mode: "+data.mode+
    " | Real orders: Disabled";
+
  }catch(error){
   status.textContent=
    "Backend connection unavailable. Chart widget is separate.";
