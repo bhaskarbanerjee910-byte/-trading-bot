@@ -4,179 +4,348 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Trading Bot Pro</title>
+<title>AI Trading Pro</title>
 
 <style>
-*{box-sizing:border-box}
+*{box-sizing:border-box;margin:0;padding:0}
+
 body{
- margin:0;
- padding:16px;
- background:#0b1020;
- color:white;
- font-family:Arial,sans-serif
+ background:#f4f6fa;
+ color:#202938;
+ font-family:Arial,sans-serif;
+ padding:20px;
 }
-h1{text-align:center;color:#a78bfa}
-.sub{text-align:center;color:#94a3b8}
+
+.container{max-width:1200px;margin:auto}
+
+header{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:15px;
+ margin-bottom:25px;
+}
+
+.logo{font-size:25px;font-weight:800;color:#24324a}
+.logo span{color:#6478ba}
+
+.status{
+ background:#e5f7ec;
+ color:#16834b;
+ padding:9px 15px;
+ border-radius:30px;
+ font-size:12px;
+ font-weight:bold;
+}
+
+.welcome{margin-bottom:25px}
+.welcome h1{font-size:27px;margin-bottom:8px}
+.welcome p{color:#8791a2;font-size:14px}
+
 .card{
- background:#172338;
- padding:18px;
- border-radius:15px;
- margin:14px 0;
- border:1px solid #293750
+ background:white;
+ padding:20px;
+ border-radius:17px;
+ border:1px solid #e9edf3;
+ box-shadow:0 5px 20px rgba(30,50,80,.04);
+ margin-bottom:18px;
 }
+
+.card h3{font-size:16px;margin-bottom:17px}
+
 .grid{
  display:grid;
- grid-template-columns:1fr 1fr;
- gap:10px
+ grid-template-columns:repeat(4,1fr);
+ gap:15px;
+ margin-bottom:18px;
 }
+
+.market-grid{
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ gap:12px;
+}
+
 .box{
- background:#263650;
- padding:15px;
- border-radius:12px
+ background:#fff;
+ border:1px solid #e9edf3;
+ border-radius:15px;
+ padding:19px;
+ min-width:0;
 }
+
+.box small{color:#8993a3;font-size:12px}
+
 .value{
- font-size:22px;
+ font-size:23px;
  font-weight:bold;
- color:#a78bfa;
- margin-top:8px;
- overflow-wrap:anywhere
+ margin-top:12px;
+ overflow-wrap:anywhere;
 }
-button,input,select{
+
+.purple{color:#6678bd}
+.green{color:#15965b}
+.red{color:#d64c59}
+
+select,input{
  width:100%;
  padding:13px;
- margin:6px 0;
- border:0;
- border-radius:9px;
- font-size:15px
+ margin:8px 0;
+ border:1px solid #e0e5ee;
+ border-radius:10px;
+ background:#f8f9fc;
+ color:#263449;
+ font-size:14px;
 }
+
 button{
- background:#7c3aed;
- color:white;
- font-weight:bold
-}
-.buy{background:#15803d}
-.sell{background:#b45309}
-.stop{background:#dc3545}
-input,select{
- background:#263650;
- color:white
-}
-small{color:#aab6c8}
-.green{color:#4ade80}
-.red{color:#f87171}
-.item{
- padding:9px 0;
- border-bottom:1px solid #35445b;
+ padding:13px 18px;
+ border:0;
+ border-radius:10px;
+ cursor:pointer;
+ font-weight:bold;
  font-size:13px;
- overflow-wrap:anywhere
+ margin:5px 3px 5px 0;
+}
+
+.primary{background:#6678bd;color:white}
+.buy{background:#e5f6ec;color:#16834b}
+.sell{background:#fff0e9;color:#c45d35}
+.stop{background:#fff0f1;color:#d64c59}
+
+button:hover{opacity:.85}
+
+.controls{
+ display:grid;
+ grid-template-columns:repeat(2,1fr);
+ gap:10px;
+}
+
+.controls button{width:100%}
+
+.signal{
+ background:#f5f6fc;
+ padding:18px;
+ border-radius:12px;
+ line-height:1.8;
+}
+
+.badge{
+ display:inline-block;
+ padding:6px 11px;
+ background:#edf0fa;
+ color:#6678bd;
+ border-radius:20px;
+ font-size:11px;
+ font-weight:bold;
+}
+
+.item{
+ padding:13px 0;
+ border-bottom:1px solid #edf0f4;
+ font-size:13px;
+ line-height:1.7;
+ overflow-wrap:anywhere;
+}
+
+.section-title{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:10px;
+ margin-bottom:16px;
+}
+
+canvas{
+ width:100%;
+ height:190px;
+}
+
+.footer{
+ text-align:center;
+ color:#9aa3b2;
+ font-size:12px;
+ padding:25px 5px;
+}
+
+@media(max-width:800px){
+ .grid{grid-template-columns:repeat(2,1fr)}
+ .market-grid{grid-template-columns:1fr}
+}
+
+@media(max-width:480px){
+ body{padding:12px}
+ .welcome h1{font-size:23px}
+ .grid{gap:9px}
+ .box{padding:13px}
+ .value{font-size:19px}
+ .card{padding:15px}
 }
 </style>
 </head>
 
 <body>
+<div class="container">
 
-<h1>AI TRADING BOT PRO</h1>
-<p class="sub">PAPER TRADING SYSTEM</p>
+<header>
+ <div class="logo">AI TRADING <span>PRO</span></div>
+ <div class="status" id="status">● DEMO STOPPED</div>
+</header>
 
-<div class="card">
-<h3>Market Selection</h3>
-<select id="market">
-<option>NIFTY 50</option>
-<option>BANKNIFTY</option>
-<option>SENSEX</option>
-</select>
-<p id="feed">SIMULATED DATA ONLY</p>
+<div class="welcome">
+ <h1>Trading Dashboard</h1>
+ <p>Welcome to your AI trading workspace.</p>
 </div>
 
 <div class="card">
-<h3>Bot Control</h3>
-<p id="status" class="red">BOT STOPPED</p>
-<button onclick="startBot()">START DEMO</button>
-<button class="stop" onclick="stopBot()">STOP BOT</button>
+ <div class="section-title">
+  <h3>Market Overview</h3>
+  <span class="badge">SIMULATED</span>
+ </div>
+
+ <div class="market-grid">
+  <div class="box">
+   <small>NIFTY 50</small>
+   <div class="value purple" id="nifty">25000.00</div>
+   <small>Demo price</small>
+  </div>
+
+  <div class="box">
+   <small>BANKNIFTY</small>
+   <div class="value purple" id="bank">55000.00</div>
+   <small>Demo price</small>
+  </div>
+
+  <div class="box">
+   <small>SENSEX</small>
+   <div class="value purple" id="sensex">80000.00</div>
+   <small>Demo price</small>
+  </div>
+ </div>
 </div>
 
 <div class="grid">
-<div class="box">
-<small>Market Price</small>
-<div class="value" id="price">25000.00</div>
-</div>
-<div class="box">
-<small>Total P/L</small>
-<div class="value" id="pnl">₹0.00</div>
-</div>
-<div class="box">
-<small>Total Trades</small>
-<div class="value" id="trades">0</div>
-</div>
-<div class="box">
-<small>Open Position</small>
-<div class="value" id="position">NONE</div>
-</div>
-<div class="box">
-<small>RSI (Demo)</small>
-<div class="value" id="rsi">50</div>
-</div>
-<div class="box">
-<small>Market Trend</small>
-<div class="value" id="trend">WAIT</div>
-</div>
+ <div class="box">
+  <small>Total Profit / Loss</small>
+  <div class="value green" id="pnl">₹0.00</div>
+ </div>
+
+ <div class="box">
+  <small>Total Trades</small>
+  <div class="value purple" id="trades">0</div>
+ </div>
+
+ <div class="box">
+  <small>Open Position</small>
+  <div class="value purple" id="position">NONE</div>
+ </div>
+
+ <div class="box">
+  <small>Market Trend</small>
+  <div class="value purple" id="trend">WAIT</div>
+ </div>
 </div>
 
 <div class="card">
-<h3>Market Analysis</h3>
-<p id="signal">Waiting for demo data...</p>
-<p id="average">Moving Average: --</p>
+ <h3>Market Selection</h3>
+ <select id="market">
+  <option value="NIFTY 50">NIFTY 50</option>
+  <option value="BANKNIFTY">BANKNIFTY</option>
+  <option value="SENSEX">SENSEX</option>
+  <option value="EUR/USD">EUR/USD - Forex Demo</option>
+  <option value="GBP/USD">GBP/USD - Forex Demo</option>
+  <option value="USD/JPY">USD/JPY - Forex Demo</option>
+ </select>
+ <p class="item" id="feed">Simulated market data only.</p>
+ <div class="value purple" id="price">25000.00</div>
 </div>
 
 <div class="card">
-<h3>Risk Management</h3>
+ <div class="section-title">
+  <h3>Bot Control</h3>
+  <span class="badge">PAPER MODE</span>
+ </div>
 
-<label>Stop Loss (%)</label>
-<input id="sl" type="number"
-value="1" min="0.1" max="5" step="0.1">
+ <div class="controls">
+  <button class="primary" onclick="startBot()">▶ START DEMO</button>
+  <button class="stop" onclick="stopBot()">■ STOP BOT</button>
+ </div>
 
-<label>Target (%)</label>
-<input id="target" type="number"
-value="2" min="0.1" max="10" step="0.1">
-
-<p id="risk">Risk: Not active</p>
+ <p id="botmessage" class="item">Bot is waiting.</p>
 </div>
 
 <div class="card">
-<h3>Paper Trading</h3>
-<button class="buy" onclick="trade('BUY')">
-DEMO BUY
-</button>
-<button class="sell" onclick="trade('SELL')">
-DEMO SELL
-</button>
-<button class="stop" onclick="closePosition()">
-CLOSE POSITION
-</button>
-<p id="entry">Entry: --</p>
-<p id="slprice">Stop Loss: --</p>
-<p id="targetprice">Target: --</p>
+ <h3>AI Market Analysis</h3>
+ <div class="signal">
+  <p id="signal">Waiting for simulated data...</p>
+  <p id="average">Moving Average: --</p>
+  <p>RSI: <b id="rsi">50</b></p>
+  <p>Trend: <b id="analysisTrend">WAIT</b></p>
+ </div>
 </div>
 
 <div class="card">
-<h3>Trade History</h3>
-<div id="history">No trades yet.</div>
+ <h3>Price Movement</h3>
+ <canvas id="chart" width="900" height="220"></canvas>
+ <small>Illustrative simulated price chart.</small>
 </div>
 
 <div class="card">
-<h3>Daily Report</h3>
-<p id="daily">Trades: 0 | P/L: ₹0</p>
+ <h3>Risk Management</h3>
+
+ <label>Stop Loss (%)</label>
+ <input id="sl" type="number" value="1" min="0.1" max="5" step="0.1">
+
+ <label>Target (%)</label>
+ <input id="target" type="number" value="2" min="0.1" max="10" step="0.1">
+
+ <p class="item" id="risk">Risk monitoring inactive.</p>
 </div>
 
 <div class="card">
-<h3>System Activity</h3>
-<div id="log">Dashboard ready.</div>
+ <h3>Paper Trading</h3>
+
+ <button class="buy" onclick="trade('BUY')">DEMO BUY</button>
+ <button class="sell" onclick="trade('SELL')">DEMO SELL</button>
+ <button class="stop" onclick="closePosition()">CLOSE POSITION</button>
+
+ <p class="item" id="entry">Entry: --</p>
+ <p class="item" id="slprice">Stop Loss: --</p>
+ <p class="item" id="targetprice">Target: --</p>
 </div>
 
-<p class="sub">
-Paper trading only. No real orders.
-Market prices and indicators are simulated.
-</p>
+<div class="card">
+ <h3>Trade History</h3>
+ <div id="history">No trades yet.</div>
+</div>
+
+<div class="card">
+ <h3>Daily Report</h3>
+ <div class="grid">
+  <div class="box">
+   <small>Trades</small>
+   <div class="value purple" id="dailytrades">0</div>
+  </div>
+  <div class="box">
+   <small>Daily P/L</small>
+   <div class="value green" id="dailypnl">₹0.00</div>
+  </div>
+ </div>
+</div>
+
+<div class="card">
+ <h3>System Activity</h3>
+ <div id="log">Dashboard initialized.</div>
+</div>
+
+<div class="footer">
+ AI TRADING PRO · DEMO VERSION<br>
+ Simulated prices and paper trading only.
+ No real market feed or real orders.
+</div>
+
+</div>
 
 <script>
 let running=false;
@@ -189,163 +358,181 @@ let stopPrice=0;
 let targetPrice=0;
 let history=[];
 let prices=[];
+let chartValues=[];
+
 let currentMarket="NIFTY 50";
 
 const basePrices={
  "NIFTY 50":25000,
  "BANKNIFTY":55000,
- "SENSEX":80000
+ "SENSEX":80000,
+ "EUR/USD":1.08,
+ "GBP/USD":1.27,
+ "USD/JPY":150
 };
 
 let price=basePrices[currentMarket];
 
-function log(message){
- const box=document.getElementById("log");
- const item=document.createElement("div");
+function log(msg){
+ let box=document.getElementById("log");
+ let item=document.createElement("div");
  item.className="item";
- item.textContent=new Date().toLocaleTimeString()
- +" - "+message;
+ item.textContent=new Date().toLocaleTimeString()+" - "+msg;
  box.prepend(item);
 }
 
 function update(){
- document.getElementById("price").textContent=
- price.toFixed(2);
-
- document.getElementById("pnl").textContent=
- "₹"+pnl.toFixed(2);
-
+ document.getElementById("price").textContent=price.toFixed(2);
+ document.getElementById("pnl").textContent="₹"+pnl.toFixed(2);
+ document.getElementById("pnl").className="value "+(pnl>=0?"green":"red");
  document.getElementById("trades").textContent=trades;
+ document.getElementById("position").textContent=position||"NONE";
+ document.getElementById("dailytrades").textContent=trades;
+ document.getElementById("dailypnl").textContent="₹"+pnl.toFixed(2);
+ document.getElementById("dailypnl").className="value "+(pnl>=0?"green":"red");
 
- document.getElementById("position").textContent=
- position || "NONE";
-
- document.getElementById("daily").textContent=
- "Trades: "+trades+" | P/L: ₹"+pnl.toFixed(2);
+ document.getElementById("nifty").textContent=
+ currentMarket==="NIFTY 50"?price.toFixed(2):"Demo";
+ document.getElementById("bank").textContent=
+ currentMarket==="BANKNIFTY"?price.toFixed(2):"Demo";
+ document.getElementById("sensex").textContent=
+ currentMarket==="SENSEX"?price.toFixed(2):"Demo";
 }
 
 function analyze(){
  if(prices.length<5)return;
 
  let recent=prices.slice(-5);
- let average=recent.reduce((a,b)=>a+b,0)/recent.length;
+ let avg=recent.reduce((a,b)=>a+b,0)/recent.length;
 
  let gains=0,losses=0;
-
  for(let i=1;i<prices.length;i++){
- let d=prices[i]-prices[i-1];
- if(d>0)gains+=d;
- else losses+=Math.abs(d);
+  let d=prices[i]-prices[i-1];
+  if(d>0)gains+=d;
+  else losses+=Math.abs(d);
  }
 
- let rsi=losses===0?100:
- 100-(100/(1+(gains/(losses||1))));
+ let rsi=losses===0?100:100-(100/(1+gains/losses));
+ let trend=price>avg?"UP":price<avg?"DOWN":"NEUTRAL";
 
- document.getElementById("rsi").textContent=
- rsi.toFixed(1);
+ let signal=trend==="UP"&&rsi<70?"BUY WATCH":
+ trend==="DOWN"&&rsi>30?"SELL WATCH":"WAIT";
 
- document.getElementById("average").textContent=
- "Moving Average: "+average.toFixed(2);
-
- let trend=price>average?"UP":
- price<average?"DOWN":"NEUTRAL";
-
+ document.getElementById("rsi").textContent=rsi.toFixed(1);
+ document.getElementById("average").textContent="Moving Average: "+avg.toFixed(3);
  document.getElementById("trend").textContent=trend;
+ document.getElementById("analysisTrend").textContent=trend;
+ document.getElementById("signal").textContent=signal+" (SIMULATION ONLY)";
+}
 
- let signal=trend==="UP" && rsi<70?
- "BUY WATCH":
- trend==="DOWN" && rsi>30?
- "SELL WATCH":"WAIT";
+function drawChart(){
+ let canvas=document.getElementById("chart");
+ let ctx=canvas.getContext("2d");
+ let w=canvas.width,h=canvas.height;
 
- document.getElementById("signal").textContent=
- signal+" (SIMULATED)";
+ ctx.clearRect(0,0,w,h);
+
+ ctx.strokeStyle="#edf0f5";
+ ctx.lineWidth=1;
+
+ for(let i=1;i<5;i++){
+  let y=i*h/5;
+  ctx.beginPath();
+  ctx.moveTo(0,y);
+  ctx.lineTo(w,y);
+  ctx.stroke();
+ }
+
+ if(chartValues.length<2)return;
+
+ let min=Math.min(...chartValues);
+ let max=Math.max(...chartValues);
+ let range=max-min||1;
+
+ ctx.beginPath();
+ chartValues.forEach((v,i)=>{
+  let x=i*w/(chartValues.length-1);
+  let y=h-10-((v-min)/range)*(h-20);
+  if(i===0)ctx.moveTo(x,y);
+  else ctx.lineTo(x,y);
+ });
+
+ ctx.strokeStyle="#7183c4";
+ ctx.lineWidth=3;
+ ctx.stroke();
 }
 
 function startBot(){
  if(running)return;
-
  running=true;
 
- document.getElementById("status").textContent=
- "DEMO RUNNING";
-
- document.getElementById("status").className="green";
-
+ document.getElementById("status").textContent="● DEMO RUNNING";
+ document.getElementById("botmessage").textContent="Simulator running.";
  log("Demo simulator started");
 
  timer=setInterval(()=>{
- price+=(Math.random()-0.5)*30;
+  let change=(Math.random()-.5)*(currentMarket.includes("/")?.002:30);
+  price=Math.max(.0001,price+change);
 
- prices.push(price);
+  prices.push(price);
+  chartValues.push(price);
 
- if(prices.length>20)prices.shift();
+  if(prices.length>30)prices.shift();
+  if(chartValues.length>40)chartValues.shift();
 
- analyze();
- checkRisk();
- update();
-
+  analyze();
+  checkRisk();
+  update();
+  drawChart();
  },1000);
 }
 
 function stopBot(){
  running=false;
  clearInterval(timer);
-
- document.getElementById("status").textContent=
- "BOT STOPPED";
-
- document.getElementById("status").className="red";
-
- log("Demo simulator stopped");
+ document.getElementById("status").textContent="● DEMO STOPPED";
+ document.getElementById("botmessage").textContent="Simulator stopped.";
+ log("Demo stopped");
 }
 
 function trade(type){
  if(!running){
- log("Start demo first");
- return;
+  log("Start demo first");
+  return;
  }
 
  if(position){
- log("Close existing position first");
- return;
+  log("Close existing position first");
+  return;
  }
 
  let sl=Number(document.getElementById("sl").value);
  let tg=Number(document.getElementById("target").value);
 
- if(!Number.isFinite(sl)||!Number.isFinite(tg)||
- sl<=0||tg<=0||sl>5||tg>10){
- log("Invalid risk settings");
- return;
+ if(!Number.isFinite(sl)||!Number.isFinite(tg)||sl<=0||tg<=0||sl>5||tg>10){
+  log("Invalid risk settings");
+  return;
  }
 
  position=type;
  entry=price;
 
  if(type==="BUY"){
- stopPrice=entry*(1-sl/100);
- targetPrice=entry*(1+tg/100);
+  stopPrice=entry*(1-sl/100);
+  targetPrice=entry*(1+tg/100);
  }else{
- stopPrice=entry*(1+sl/100);
- targetPrice=entry*(1-tg/100);
+  stopPrice=entry*(1+sl/100);
+  targetPrice=entry*(1-tg/100);
  }
 
  trades++;
 
- document.getElementById("entry").textContent=
- "Entry: "+entry.toFixed(2);
+ document.getElementById("entry").textContent="Entry: "+entry.toFixed(3);
+ document.getElementById("slprice").textContent="Stop Loss: "+stopPrice.toFixed(3);
+ document.getElementById("targetprice").textContent="Target: "+targetPrice.toFixed(3);
+ document.getElementById("risk").textContent="Demo risk monitoring active.";
 
- document.getElementById("slprice").textContent=
- "Stop Loss: "+stopPrice.toFixed(2);
-
- document.getElementById("targetprice").textContent=
- "Target: "+targetPrice.toFixed(2);
-
- document.getElementById("risk").textContent=
- "Automatic demo risk monitoring active";
-
- log("Demo "+type+" opened at "+entry.toFixed(2));
-
+ log("Demo "+type+" opened");
  update();
 }
 
@@ -353,85 +540,73 @@ function checkRisk(){
  if(!position)return;
 
  if(position==="BUY"){
- if(price<=stopPrice){
- closePosition("STOP LOSS");
- }else if(price>=targetPrice){
- closePosition("TARGET");
- }
+  if(price<=stopPrice)closePosition("STOP LOSS");
+  else if(price>=targetPrice)closePosition("TARGET");
  }else{
- if(price>=stopPrice){
- closePosition("STOP LOSS");
- }else if(price<=targetPrice){
- closePosition("TARGET");
- }
+  if(price>=stopPrice)closePosition("STOP LOSS");
+  else if(price<=targetPrice)closePosition("TARGET");
  }
 }
 
 function closePosition(reason="MANUAL CLOSE"){
  if(!position)return;
 
- let result=position==="BUY"?
- price-entry:entry-price;
-
+ let result=position==="BUY"?price-entry:entry-price;
  pnl+=result;
 
- let record={
- reason,
- type:position,
- entry,
- exit:price,
- result
- };
-
- history.unshift(record);
+ history.unshift({
+  reason,type:position,entry,exit:price,result
+ });
 
  let box=document.getElementById("history");
  box.replaceChildren();
 
  history.slice(0,20).forEach(item=>{
- let div=document.createElement("div");
- div.className="item";
- div.textContent=
- item.reason+" | "+item.type+
- " | Entry "+item.entry.toFixed(2)+
- " | Exit "+item.exit.toFixed(2)+
- " | P/L ₹"+item.result.toFixed(2);
- box.appendChild(div);
+  let div=document.createElement("div");
+  div.className="item";
+  div.textContent=item.reason+" | "+item.type+
+  " | Entry "+item.entry.toFixed(3)+
+  " | Exit "+item.exit.toFixed(3)+
+  " | P/L "+item.result.toFixed(3);
+  box.appendChild(div);
  });
 
- log(reason+" | P/L ₹"+result.toFixed(2));
+ log(reason+" | Demo P/L "+result.toFixed(3));
 
  position=null;
 
  document.getElementById("entry").textContent="Entry: --";
  document.getElementById("slprice").textContent="Stop Loss: --";
  document.getElementById("targetprice").textContent="Target: --";
- document.getElementById("risk").textContent="Risk: Not active";
+ document.getElementById("risk").textContent="Risk monitoring inactive.";
 
  update();
 }
 
-document.getElementById("market").addEventListener(
-"change",function(){
-
+document.getElementById("market").addEventListener("change",function(){
  if(position){
- log("Close position before changing market");
- this.value=currentMarket;
- return;
+  log("Close position before changing market");
+  this.value=currentMarket;
+  return;
  }
 
  currentMarket=this.value;
  price=basePrices[currentMarket];
  prices=[price];
+ chartValues=[price];
 
  document.getElementById("feed").textContent=
- currentMarket+" - SIMULATED DATA";
+ currentMarket+" - SIMULATED DATA ONLY";
 
  update();
- log("Market changed to "+currentMarket);
+ drawChart();
+ log("Market changed: "+currentMarket);
 });
 
+prices=[price];
+chartValues=[price];
 update();
+drawChart();
 </script>
 
 </body>
