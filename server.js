@@ -3,8 +3,7 @@ require("dotenv").config();
 
 const express = require("express");
 const path = require("path");
-const { SmartAPI, WebSocketV2 } =
-  require("smartapi-javascript");
+const { SmartAPI } = require("smartapi-javascript");
 
 const app = express();
 
@@ -13,140 +12,102 @@ app.use(express.static(path.join(__dirname, "public")));
 
 let angelStatus = "NOT_CONNECTED";
 let lastError = null;
-let lastTick = null;
-let smartApi = null;
-let webSocket = null;
+let sessionExpiresAt = null;
 
-app.get("/", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "public", "index.html")
-  );
-});
-
-app.get("/api/status", (req, res) => {
-  res.json({
-    status: "online",
-    app: "AI Trading Bot Pro V5",
-    mode: "PAPER_TRADING",
-    angelOne: angelStatus,
-    lastError,
-    lastTick,
-    markets: ["NIFTY 50", "BANKNIFTY", "SENSEX"],
-    forex: [
-      "EUR/USD",
-      "GBP/USD",
-      "USD/JPY",
-      "AUD/USD",
-      "USD/CAD",
-      "USD/CHF",
-      "NZD/USD"
-    ],
-    dataProviders: {
-      angelOneConfigured: !!process.env.ANGEL_API_KEY,
-      forexConfigured: !!process.env.TWELVE_DATA_API_KEY
-    },
-    realOrdersEnabled: false
-  });
-});
+function getEnv(...names) {
+  for (const name of names) {
+    const value = process.env[name];
+    if (value && value.trim()) return value.trim();
+  }
+  return "";
+}
 
 async function connectAngelOne() {
-  const {
-    ANGEL_API_KEY,
-    ANGEL_CLIENT_CODE,
-    ANGEL_PIN,
-    ANGEL_TOTP_SECRET
-  } = process.env;
+  const apiKey = getEnv("ANGEL_API_KEY");
+  const clientCode = getEnv("ANGEL_CLIENT_ID", "ANGEL_CLIENT_CODE");
+  const password = getEnv("ANGEL_PASSWORD", "ANGEL_PIN");
+  const totpSecret = getEnv("ANGEL_TOTP_SECRET");
 
-  if (
-    !ANGEL_API_KEY ||
-    !ANGEL_CLIENT_CODE ||
-    !ANGEL_PIN ||
-    !ANGEL_TOTP_SECRET
-  ) {
+  if (!apiKey || !clientCode || !password || !totpSecret) {
     angelStatus = "MISSING_CREDENTIALS";
-    console.log("Angel One credentials missing");
+    lastError = "One or more Angel One environment variables are missing.";
+    console.error(lastError);
     return;
   }
 
   try {
     const { authenticator } = require("otplib");
-
     const totp = authenticator.generate(
-      ANGEL_TOTP_SECRET
+      totpSecret.replace(/\s/g, "")
     );
 
-    smartApi = new SmartAPI({
-      api_key: ANGEL_API_KEY
+    const smartApi = new SmartAPI({
+      api_key: apiKey
     });
 
     const session = await smartApi.generateSession(
-      ANGEL_CLIENT_CODE,
-      ANGEL_PIN,
+      clientCode,
+      password,
       totp
     );
 
-    if (!session || !session.status || !session.data) {
+    if (!session || session.status !== true || !session.data?.jwtToken) {
       throw new Error(
+        session?.message ||
+        session?.errorcode ||
         "Angel One authentication failed"
       );
     }
 
-    const jwtToken = session.data.jwtToken;
-    const feedToken = session.data.feedToken;
+    angelStatus = "CONNECTED";
+    lastError = null;
 
-    webSocket = new WebSocketV2({
-      jwttoken: jwtToken,
-      apikey: ANGEL_API_KEY,
-      clientcode: ANGEL_CLIENT_CODE,
-      feedtype: feedToken
-    });
+    sessionExpiresAt = new Date(
+      Date.now() + 8 * 60 * 60 * 1000
+    ).toISOString();
 
-    webSocket.on("tick", (data) => {
-      lastTick = {
-        receivedAt: new Date().toISOString(),
-        data
-      };
-
-      console.log("Angel One live tick received");
-    });
-
-    webSocket.on("error", (error) => {
-      angelStatus = "WEBSOCKET_ERROR";
-      lastError = error.message;
-      console.error("Angel WebSocket error:", error.message);
-    });
-
-    webSocket.connect()
-      .then(() => {
-        angelStatus = "CONNECTED";
-        console.log("Angel One WebSocket connected");
-
-        webSocket.fetchData({
-          correlationID: "v5_market_feed",
-          action: 1,
-          mode: 1,
-          exchangeType: 1,
-          tokens: ["99926000"]
-        });
-      })
-      .catch((error) => {
-        angelStatus = "WEBSOCKET_ERROR";
-        lastError = error.message;
-        console.error("WebSocket connection failed");
-      });
+    console.log("Angel One authentication successful.");
 
   } catch (error) {
     angelStatus = "AUTHENTICATION_FAILED";
-    lastError = error.message;
-    console.error("Angel One error:", error.message);
+    lastError = error?.message || "Unknown authentication error";
+
+    console.error(
+      "Angel One authentication failed:",
+      lastError
+    );
   }
 }
+
+app.get("/api/status", (req, res) => {
+  res.json({
+    status: "online",
+    app: "AI Trading Bot Pro V4",
+    mode: "PAPER_TRADING",
+    angelOne: angelStatus,
+    lastError,
+    sessionExpiresAt,
+
+    dataProviders: {
+      angelOneConfigured: Boolean(getEnv("ANGEL_API_KEY")),
+      forexConfigured: Boolean(process.env.TWELVE_DATA_API_KEY)
+    },
+
+    realOrdersEnabled: false
+  });
+});
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    status: "ok"
+  });
+});
 
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
   console.log(
-    "AI Trading Bot Pro V5 running on port " + PORT
+    "AI Trading Bot Pro V4 running on port " + PORT
   );
 
   connectAngelOne();
