@@ -20,7 +20,7 @@ const MARKETS = {
     token: "99926000"
   },
   BANKNIFTY: {
-    name: "BANKNIFTY",
+    name: "BANK NIFTY",
     exchange: "NSE",
     exchangeType: 1,
     token: "99926009"
@@ -32,11 +32,6 @@ const MARKETS = {
     token: "99919000"
   }
 };
-
-const INTERVALS = [
-  "ONE_MINUTE",
-  "FIVE_MINUTE"
-];
 
 const CACHE_TTL = 55000;
 const REQUEST_GAP = 60000;
@@ -56,20 +51,26 @@ let lastLoginAttempt = 0;
 let reconnectTimer = null;
 let socketGeneration = 0;
 
-let lastHistoricalRequestAt = 0;
-let historicalBlockedUntil = 0;
 let historicalQueue = Promise.resolve();
+let lastHistoricalRequestAt = 0;
 
 const candleCache = new Map();
 const candleInflight = new Map();
+const marketHistoricalState = {};
 const quoteCache = {};
 const sseClients = new Set();
 
-for (const [key, m] of Object.entries(MARKETS)) {
+for (const [key, market] of Object.entries(MARKETS)) {
+  marketHistoricalState[key] = {
+    blockedUntil: 0,
+    lastError: null,
+    lastSuccessAt: null
+  };
+
   quoteCache[key] = {
-    name: m.name,
-    exchange: m.exchange,
-    token: m.token,
+    name: market.name,
+    exchange: market.exchange,
+    token: market.token,
     ltp: null,
     close: null,
     netChange: null,
@@ -80,8 +81,9 @@ for (const [key, m] of Object.entries(MARKETS)) {
 
 function env(...keys) {
   for (const key of keys) {
-    if (process.env[key]?.trim()) {
-      return process.env[key].trim();
+    const value = process.env[key];
+    if (value && String(value).trim()) {
+      return String(value).trim();
     }
   }
   return "";
@@ -92,7 +94,7 @@ function sleep(ms) {
 }
 
 function formatIST(date) {
-  const p = new Intl.DateTimeFormat("en-GB", {
+  const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
     month: "2-digit",
@@ -102,42 +104,65 @@ function formatIST(date) {
     hourCycle: "h23"
   }).formatToParts(date);
 
-  const o = {};
-  p.forEach(x => o[x.type] = x.value);
+  const values = {};
+  for (const part of parts) {
+    values[part.type] = part.value;
+  }
 
-  return `${o.year}-${o.month}-${o.day} ${o.hour}:${o.minute}`;
+  return `${values.year}-${values.month}-${values.day} ${values.hour}:${values.minute}`;
 }
 
 function errorInfo(error) {
-  const status = Number(
-    error?.statusCode ??
-    error?.status ??
-    error?.response?.status ??
-    error?.response?.statusCode ??
-    error?.cause?.statusCode ??
-    0
+  const candidates = [
+    error?.statusCode,
+    error?.status,
+    error?.response?.status,
+    error?.response?.statusCode,
+    error?.cause?.statusCode,
+    error?.cause?.status,
+    error?.response?.data?.statusCode
+  ];
+
+  let status = 0;
+
+  for (const value of candidates) {
+    const n = Number(value);
+    if (Number.isFinite(n) && n >= 100 && n <= 599) {
+      status = n;
+      break;
+    }
+  }
+
+  const message = String(
+    error?.message ||
+    error?.response?.data?.message ||
+    error?.response?.data?.error ||
+    "Angel One API error"
   );
+
+  if (!status && (/\b403\b|forbidden/i.test(message))) {
+    status = 403;
+  }
 
   return {
     status,
-    message:
-      error?.message ||
-      error?.response?.data?.message ||
-      "Angel One API error",
+    message,
     code:
       error?.errorcode ||
       error?.errorCode ||
       error?.response?.data?.errorcode ||
+      error?.response?.data?.errorCode ||
       null
   };
 }
 
 function sendSSE(event, data) {
-  const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const message =
+    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
   for (const client of sseClients) {
     try {
-      client.write(msg);
+      client.write(message);
     } catch (_) {
       sseClients.delete(client);
     }
@@ -149,35 +174,38 @@ function updateQuote(tick) {
 
   const token = String(tick.token || "").trim();
 
-  const entry = Object.entries(MARKETS).find(
-    ([, m]) => m.token === token
+  const found = Object.entries(MARKETS).find(
+    ([, market]) => market.token === token
   );
 
-  if (!entry) return;
+  if (!found) return;
 
-  const [key, m] = entry;
+  const [key, market] = found;
 
-  const raw = Number(tick.last_traded_price);
-  if (!Number.isFinite(raw) || raw <= 0) return;
+  const rawPrice = Number(tick.last_traded_price);
 
-  const ltp = raw / 100;
+  if (!Number.isFinite(rawPrice) || rawPrice <= 0) {
+    return;
+  }
+
+  const ltp = rawPrice / 100;
 
   let close = quoteCache[key].close;
 
   if (tick.close_price != null) {
     const value = Number(tick.close_price);
+
     if (Number.isFinite(value) && value > 0) {
       close = value / 100;
     }
   }
 
-  const change =
-    close > 0 ? ltp - close : null;
+  const change = close > 0 ? ltp - close : null;
 
   quoteCache[key] = {
-    name: m.name,
-    exchange: m.exchange,
-    token: m.token,
+    name: market.name,
+    exchange: market.exchange,
+    token: market.token,
     ltp,
     close: close ?? null,
     netChange: change,
@@ -193,13 +221,13 @@ function updateQuote(tick) {
 }
 
 function subscribeMarkets(socket) {
-  for (const [key, m] of Object.entries(MARKETS)) {
+  for (const [key, market] of Object.entries(MARKETS)) {
     socket.fetchData({
-      correlationID: `v7_${key}`,
+      correlationID: `v8_${key}`,
       action: 1,
       mode: 2,
-      exchangeType: m.exchangeType,
-      tokens: [m.token]
+      exchangeType: market.exchangeType,
+      tokens: [market.token]
     });
   }
 }
@@ -211,10 +239,14 @@ async function connectWebSocket(session) {
   wsStatus = "CONNECTING";
 
   const generation = ++socketGeneration;
+  let timeoutId;
 
   try {
     const apiKey = env("ANGEL_API_KEY");
-    const clientCode = env("ANGEL_CLIENT_ID", "ANGEL_CLIENT_CODE");
+    const clientCode = env(
+      "ANGEL_CLIENT_ID",
+      "ANGEL_CLIENT_CODE"
+    );
 
     let feedToken = session.feedToken;
 
@@ -222,12 +254,21 @@ async function connectWebSocket(session) {
       feedToken = await smartApi.getfeedToken();
     }
 
-    if (!apiKey || !clientCode || !session.jwtToken || !feedToken) {
-      throw new Error("Missing Angel One WebSocket credentials.");
+    if (
+      !apiKey ||
+      !clientCode ||
+      !session.jwtToken ||
+      !feedToken
+    ) {
+      throw new Error(
+        "Missing Angel One WebSocket credentials."
+      );
     }
 
     if (webSocket) {
-      try { webSocket.close(); } catch (_) {}
+      try {
+        webSocket.close();
+      } catch (_) {}
     }
 
     const socket = new WebSocketV2({
@@ -240,35 +281,62 @@ async function connectWebSocket(session) {
     webSocket = socket;
 
     socket.on("tick", tick => {
-      if (generation !== socketGeneration) return;
-      updateQuote(tick);
+      if (generation === socketGeneration) {
+        updateQuote(tick);
+      }
     });
 
     socket.on("error", error => {
-      console.error("WebSocket error:", error?.message || error);
+      if (generation === socketGeneration) {
+        console.error(
+          "WebSocket error:",
+          error?.message || error
+        );
+      }
+    });
+
+    socket.on("close", () => {
+      if (generation === socketGeneration) {
+        wsStatus = "DISCONNECTED";
+        sendSSE("status", {
+          angelOne: angelStatus,
+          websocket: wsStatus
+        });
+      }
     });
 
     const timeout = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error("WebSocket timeout")), 15000);
+      timeoutId = setTimeout(
+        () => reject(
+          new Error("WebSocket connection timeout.")
+        ),
+        15000
+      );
     });
 
     await Promise.race([socket.connect(), timeout]);
 
+    clearTimeout(timeoutId);
+
     if (generation !== socketGeneration) {
-      try { socket.close(); } catch (_) {}
+      try {
+        socket.close();
+      } catch (_) {}
       return;
     }
 
     subscribeMarkets(socket);
     wsStatus = "CONNECTED";
 
-    console.log("WebSocket connected.");
+    console.log("Angel One WebSocket connected.");
 
   } catch (error) {
-    wsStatus = "ERROR";
-    lastError = error.message;
+    clearTimeout(timeoutId);
 
-    console.error("WebSocket:", error.message);
+    wsStatus = "ERROR";
+    lastError = error.message || "WebSocket connection failed.";
+
+    console.error("WebSocket:", lastError);
 
     throw error;
 
@@ -280,19 +348,32 @@ async function connectWebSocket(session) {
 async function connectAngelOne(force = false) {
   if (loginInProgress || wsConnecting) return;
 
-  if (!force && Date.now() - lastLoginAttempt < 60000) return;
+  if (
+    !force &&
+    Date.now() - lastLoginAttempt < 60000
+  ) {
+    return;
+  }
 
   loginInProgress = true;
   lastLoginAttempt = Date.now();
 
   try {
     const apiKey = env("ANGEL_API_KEY");
-    const clientCode = env("ANGEL_CLIENT_ID", "ANGEL_CLIENT_CODE");
-    const password = env("ANGEL_PASSWORD", "ANGEL_PIN");
+    const clientCode = env(
+      "ANGEL_CLIENT_ID",
+      "ANGEL_CLIENT_CODE"
+    );
+    const password = env(
+      "ANGEL_PASSWORD",
+      "ANGEL_PIN"
+    );
     const secret = env("ANGEL_TOTP_SECRET");
 
     if (!apiKey || !clientCode || !password || !secret) {
-      throw new Error("Angel One environment variables missing.");
+      throw new Error(
+        "Angel One environment variables are missing in Render."
+      );
     }
 
     angelStatus = "CONNECTING";
@@ -320,7 +401,8 @@ async function connectAngelOne(force = false) {
       !session.data?.jwtToken
     ) {
       throw new Error(
-        session?.message || "Angel One login unsuccessful."
+        session?.message ||
+        "Angel One login unsuccessful."
       );
     }
 
@@ -345,7 +427,7 @@ async function connectAngelOne(force = false) {
   } catch (error) {
     angelStatus = "CONNECTION_FAILED";
     wsStatus = "ERROR";
-    lastError = error.message;
+    lastError = error.message || "Angel One connection failed.";
 
     console.error("Angel login:", lastError);
 
@@ -359,7 +441,9 @@ async function connectAngelOne(force = false) {
     loginInProgress = false;
 
     if (angelStatus !== "CONNECTED") {
-      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+      }
 
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
@@ -373,30 +457,43 @@ function requireConnection(res) {
   if (!smartApi || angelStatus !== "CONNECTED") {
     res.status(503).json({
       success: false,
-      error: lastError || "Angel One not connected."
+      error: lastError || "Angel One is not connected."
     });
+
     return false;
   }
 
   return true;
 }
 
-// Global historical request queue.
-// Every request waits at least REQUEST_GAP.
-// A 403 pauses all historical requests.
+// Per-market cooldown, shared global request queue.
 
-function requestHistorical(params) {
+function requestHistorical(market, params) {
   const task = historicalQueue.then(async () => {
+    const state = marketHistoricalState[market];
+
+    if (Date.now() < state.blockedUntil) {
+      const error = new Error(
+        "Historical API cooldown active for " + market + "."
+      );
+      error.statusCode = 403;
+      throw error;
+    }
 
     const wait = Math.max(
       0,
-      REQUEST_GAP - (Date.now() - lastHistoricalRequestAt)
+      REQUEST_GAP -
+      (Date.now() - lastHistoricalRequestAt)
     );
 
-    if (wait > 0) await sleep(wait);
+    if (wait > 0) {
+      await sleep(wait);
+    }
 
-    if (Date.now() < historicalBlockedUntil) {
-      const error = new Error("Historical API cooldown active.");
+    if (Date.now() < state.blockedUntil) {
+      const error = new Error(
+        "Historical API cooldown active for " + market + "."
+      );
       error.statusCode = 403;
       throw error;
     }
@@ -404,29 +501,68 @@ function requestHistorical(params) {
     lastHistoricalRequestAt = Date.now();
 
     try {
-      return await smartApi.getCandleData(params);
+      const response = await smartApi.getCandleData(params);
+
+      if (!response || response.status !== true) {
+        const info = errorInfo(response || {});
+        const error = new Error(info.message);
+        error.statusCode = info.status || 502;
+        error.errorcode = info.code;
+        throw error;
+      }
+
+      state.lastError = null;
+      state.lastSuccessAt = new Date().toISOString();
+
+      return response;
+
     } catch (error) {
       const info = errorInfo(error);
 
       if (info.status === 403) {
-        historicalBlockedUntil =
+        state.blockedUntil =
           Date.now() + COOLDOWN_403;
       }
 
-      error.statusCode = info.status;
-      throw error;
+      state.lastError = info.message;
+
+      const wrapped = new Error(info.message);
+      wrapped.statusCode = info.status || 502;
+      wrapped.errorcode = info.code;
+
+      throw wrapped;
     }
   });
 
   historicalQueue = task.catch(() => {});
+
   return task;
 }
 
-// Status
+// Status API
+
 app.get("/api/status", (req, res) => {
+  const perMarket = {};
+
+  for (const market of Object.keys(MARKETS)) {
+    const state = marketHistoricalState[market];
+
+    perMarket[market] = {
+      cooldownActive: Date.now() < state.blockedUntil,
+      retryAfter: Math.max(
+        0,
+        Math.ceil(
+          (state.blockedUntil - Date.now()) / 1000
+        )
+      ),
+      lastError: state.lastError,
+      lastSuccessAt: state.lastSuccessAt
+    };
+  }
+
   res.json({
     status: "online",
-    app: "AI Trading Bot Pro V7",
+    app: "AI Trading Bot Pro V8",
     mode: "PAPER_TRADING",
     angelOne: angelStatus,
     websocket: wsStatus,
@@ -437,12 +573,9 @@ app.get("/api/status", (req, res) => {
     historicalAPI: {
       cacheEnabled: true,
       cacheTTLSeconds: CACHE_TTL / 1000,
-      requestGapSeconds: REQUEST_GAP / 1000,
-      cooldownActive: Date.now() < historicalBlockedUntil,
-      retryAfter: Math.max(
-        0,
-        Math.ceil((historicalBlockedUntil - Date.now()) / 1000)
-      )
+      globalRequestGapSeconds: REQUEST_GAP / 1000,
+      cooldownSeconds: COOLDOWN_403 / 1000,
+      perMarket
     },
 
     realOrdersEnabled: false
@@ -464,6 +597,8 @@ app.get("/api/markets", (req, res) => {
   });
 });
 
+// Live stream
+
 app.get("/api/live-stream", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
@@ -474,11 +609,13 @@ app.get("/api/live-stream", (req, res) => {
 
   sseClients.add(res);
 
-  res.write(`event: snapshot\ndata: ${JSON.stringify({
-    markets: quoteCache,
-    angelOne: angelStatus,
-    websocket: wsStatus
-  })}\n\n`);
+  res.write(
+    `event: snapshot\ndata: ${JSON.stringify({
+      markets: quoteCache,
+      angelOne: angelStatus,
+      websocket: wsStatus
+    })}\n\n`
+  );
 
   const heartbeat = setInterval(() => {
     try {
@@ -495,12 +632,18 @@ app.get("/api/live-stream", (req, res) => {
   });
 });
 
-// Historical candles
+// Historical candles API
+
 app.get("/api/candles", async (req, res) => {
   if (!requireConnection(res)) return;
 
-  const market = String(req.query.market || "NIFTY").toUpperCase();
-  const interval = String(req.query.interval || "ONE_MINUTE").toUpperCase();
+  const market = String(
+    req.query.market || "NIFTY"
+  ).toUpperCase();
+
+  const interval = String(
+    req.query.interval || "ONE_MINUTE"
+  ).toUpperCase();
 
   if (!MARKETS[market]) {
     return res.status(400).json({
@@ -509,17 +652,22 @@ app.get("/api/candles", async (req, res) => {
     });
   }
 
-  if (!INTERVALS.includes(interval)) {
+  if (interval !== "ONE_MINUTE") {
     return res.status(400).json({
       success: false,
-      error: "Invalid interval."
+      market,
+      error:
+        "Server fetches ONE_MINUTE only. The 5-minute chart is aggregated locally."
     });
   }
 
   const key = `${market}_${interval}`;
   const cached = candleCache.get(key);
 
-  if (cached && Date.now() - cached.time < CACHE_TTL) {
+  if (
+    cached &&
+    Date.now() - cached.time < CACHE_TTL
+  ) {
     return res.json({
       ...cached.data,
       cached: true
@@ -529,17 +677,33 @@ app.get("/api/candles", async (req, res) => {
   if (candleInflight.has(key)) {
     try {
       const result = await candleInflight.get(key);
-      return res.json({ ...result, cached: true });
+
+      return res.json({
+        ...result,
+        cached: true
+      });
+
     } catch (error) {
-      return res.status(error.statusCode || 502).json({
+      return res.status(
+        error.statusCode === 403 ? 503 : 502
+      ).json({
         success: false,
         market,
-        error: error.message
+        error: error.message,
+        retryAfter: Math.max(
+          0,
+          Math.ceil(
+            (marketHistoricalState[market].blockedUntil -
+            Date.now()) / 1000
+          )
+        )
       });
     }
   }
 
-  if (Date.now() < historicalBlockedUntil) {
+  const state = marketHistoricalState[market];
+
+  if (Date.now() < state.blockedUntil) {
     if (cached) {
       return res.json({
         ...cached.data,
@@ -551,44 +715,40 @@ app.get("/api/candles", async (req, res) => {
     return res.status(503).json({
       success: false,
       market,
-      error: "Historical API cooldown active.",
+      error:
+        "Historical API cooldown active for " + market + ".",
       retryAfter: Math.ceil(
-        (historicalBlockedUntil - Date.now()) / 1000
+        (state.blockedUntil - Date.now()) / 1000
       )
     });
   }
 
   const selected = MARKETS[market];
-
-  const days = interval === "ONE_MINUTE" ? 2 : 5;
   const now = new Date();
-  const from = new Date(now.getTime() - days * 86400000);
+  const from = new Date(
+    now.getTime() - 2 * 86400000
+  );
 
   const params = {
     exchange: selected.exchange,
     symboltoken: selected.token,
-    interval,
+    interval: "ONE_MINUTE",
     fromdate: formatIST(from),
     todate: formatIST(now)
   };
 
   const promise = (async () => {
     try {
-      console.log("Historical request:", market, interval);
+      console.log(
+        "Historical request:",
+        market,
+        "ONE_MINUTE"
+      );
 
-      const response = await requestHistorical(params);
-
-      if (!response || response.status !== true) {
-        const info = errorInfo(response);
-
-        if (info.status === 403) {
-          historicalBlockedUntil = Date.now() + COOLDOWN_403;
-        }
-
-        const error = new Error(info.message);
-        error.statusCode = info.status || 502;
-        throw error;
-      }
+      const response = await requestHistorical(
+        market,
+        params
+      );
 
       const candles = Array.isArray(response.data)
         ? response.data
@@ -599,7 +759,7 @@ app.get("/api/candles", async (req, res) => {
         market,
         name: selected.name,
         exchange: selected.exchange,
-        interval,
+        interval: "ONE_MINUTE",
         count: candles.length,
         candles,
         cached: false,
@@ -616,18 +776,11 @@ app.get("/api/candles", async (req, res) => {
     } catch (error) {
       const info = errorInfo(error);
 
-      if (
-        info.status === 403 ||
-        /403|forbidden/i.test(error.message)
-      ) {
-        historicalBlockedUntil = Date.now() + COOLDOWN_403;
-      }
-
       console.error(
         "Historical error:",
         market,
         info.status,
-        error.message
+        info.message
       );
 
       if (cached) {
@@ -635,11 +788,15 @@ app.get("/api/candles", async (req, res) => {
           ...cached.data,
           cached: true,
           stale: true,
-          warning: error.message
+          warning: info.message
         };
       }
 
-      throw error;
+      const wrapped = new Error(info.message);
+      wrapped.statusCode = info.status || 502;
+      wrapped.errorcode = info.code;
+
+      throw wrapped;
 
     } finally {
       candleInflight.delete(key);
@@ -650,26 +807,31 @@ app.get("/api/candles", async (req, res) => {
 
   try {
     const result = await promise;
-    res.json(result);
+    return res.json(result);
 
   } catch (error) {
-    const info = errorInfo(error);
+    const current = marketHistoricalState[market];
 
-    res.status(info.status === 403 ? 403 : 502).json({
+    return res.status(
+      error.statusCode === 403 ? 503 : 502
+    ).json({
       success: false,
       market,
       interval,
       error: error.message,
-      errorcode: info.code,
+      errorcode: error.errorcode || null,
       retryAfter: Math.max(
         0,
-        Math.ceil((historicalBlockedUntil - Date.now()) / 1000)
+        Math.ceil(
+          (current.blockedUntil - Date.now()) / 1000
+        )
       )
     });
   }
 });
 
 // Reconnect
+
 app.post("/api/reconnect", async (req, res) => {
   if (loginInProgress || wsConnecting) {
     return res.status(409).json({
@@ -694,11 +856,16 @@ app.post("/api/reconnect", async (req, res) => {
 });
 
 app.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+  res.sendFile(
+    path.join(__dirname, "public", "index.html")
+  );
 });
 
 app.listen(PORT, () => {
-  console.log(`AI Trading Bot Pro V7 running on ${PORT}`);
+  console.log(
+    `AI Trading Bot Pro V8 running on port ${PORT}`
+  );
+
   connectAngelOne(true);
 
   setInterval(() => {
