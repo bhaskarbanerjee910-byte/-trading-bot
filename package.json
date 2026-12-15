@@ -2,7 +2,7 @@
 {
   "name": "aaradhya-market-monitor",
   "version": "1.0.0",
-  "description": "Educational market monitor using sample data",
+  "description": "AARADHYA TRADING BOT - Educational market monitor, paper trading only",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -11,6 +11,9 @@
     "node": ">=18"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "dotenv": "^16.4.5",
+    "smartapi-javascript": "^1.4.8",
+    "otplib": "^12.0.1"
   }
 }
