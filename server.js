@@ -33,8 +33,6 @@ const MARKETS = {
   }
 };
 
-// Historical API: conservative request spacing.
-// Check the current Angel One API limits before changing this.
 const CACHE_TTL = 55000;
 const REQUEST_GAP = 400;
 const COOLDOWN_403 = 300000;
@@ -135,12 +133,7 @@ function errorInfo(error) {
 
   for (const value of candidates) {
     const n = Number(value);
-
-    if (
-      Number.isFinite(n) &&
-      n >= 100 &&
-      n <= 599
-    ) {
+    if (Number.isFinite(n) && n >= 100 && n <= 599) {
       status = n;
       break;
     }
@@ -211,7 +204,6 @@ function publicStatus() {
     lastError,
     sessionExpiresAt,
     markets: Object.keys(MARKETS),
-
     historicalAPI: {
       cacheEnabled: true,
       cacheTTLSeconds: CACHE_TTL / 1000,
@@ -219,29 +211,38 @@ function publicStatus() {
       cooldownSeconds: COOLDOWN_403 / 1000,
       perMarket
     },
-
     realOrdersEnabled: false
   };
 }
 
-// -----------------------------
-// REAL-TIME QUOTE HANDLING
-// -----------------------------
+// ---------------------------------
+// REAL-TIME MARKET QUOTE HANDLING
+// ---------------------------------
 
 function updateQuote(tick) {
   if (!tick) return;
+
+  if (Array.isArray(tick)) {
+    for (const item of tick) {
+      updateQuote(item);
+    }
+    return;
+  }
 
   const token = String(
     tick.token ??
     tick.symbolToken ??
     ""
-  ).trim();
+  ).replace(/['"]/g, "").trim();
 
   const found = Object.entries(MARKETS).find(
     ([, market]) => market.token === token
   );
 
-  if (!found) return;
+  if (!found) {
+    console.log("Unknown WebSocket token:", token);
+    return;
+  }
 
   const [key, market] = found;
 
@@ -252,15 +253,16 @@ function updateQuote(tick) {
   );
 
   if (!Number.isFinite(rawPrice) || rawPrice <= 0) {
+    console.log("Invalid price tick:", key);
     return;
   }
 
-  // Angel One market prices are commonly supplied in paise.
   const ltp = rawPrice / 100;
 
   let close = quoteCache[key].close;
 
   const rawClose =
+    tick.closed_price ??
     tick.close_price ??
     tick.closePrice;
 
@@ -287,15 +289,17 @@ function updateQuote(tick) {
     updatedAt: new Date().toISOString()
   };
 
+  console.log("MARKET PRICE UPDATED:", key, ltp);
+
   broadcast("market", {
     market: key,
     quote: quoteCache[key]
   });
 }
 
-// -----------------------------
+// ---------------------------------
 // WEBSOCKET MANAGEMENT
-// -----------------------------
+// ---------------------------------
 
 function clearSocket() {
   socketGeneration++;
@@ -310,9 +314,7 @@ function clearSocket() {
 }
 
 function scheduleReconnect() {
-  if (reconnectTimer || loginInProgress) {
-    return;
-  }
+  if (reconnectTimer || loginInProgress) return;
 
   const delay = reconnectDelay;
 
@@ -332,7 +334,6 @@ function scheduleReconnect() {
           "WebSocket reconnect:",
           error?.message || error
         );
-
         scheduleReconnect();
       }
     } else {
@@ -399,9 +400,7 @@ async function connectWebSocket(session) {
       if (generation !== socketGeneration) return;
 
       wsStatus = "ERROR";
-
-      lastError =
-        error?.message || "WebSocket error";
+      lastError = error?.message || "WebSocket error";
 
       console.error("WebSocket error:", lastError);
 
@@ -427,9 +426,7 @@ async function connectWebSocket(session) {
 
     const timeout = new Promise((_, reject) => {
       timeoutId = setTimeout(
-        () => reject(
-          new Error("WebSocket connection timeout.")
-        ),
+        () => reject(new Error("WebSocket connection timeout.")),
         15000
       );
     });
@@ -445,11 +442,9 @@ async function connectWebSocket(session) {
       try {
         socket.close();
       } catch (_) {}
-
       return;
     }
 
-    // Subscribe to the three configured markets.
     for (const [key, market] of Object.entries(MARKETS)) {
       socket.fetchData({
         correlationID: `aaradhya_${key}`,
@@ -486,9 +481,9 @@ async function connectWebSocket(session) {
   }
 }
 
-// -----------------------------
+// ---------------------------------
 // ANGEL ONE LOGIN
-// -----------------------------
+// ---------------------------------
 
 async function connectAngelOne(force = false) {
   if (loginInProgress) return;
@@ -608,9 +603,9 @@ async function connectAngelOne(force = false) {
   }
 }
 
-// -----------------------------
+// ---------------------------------
 // CONNECTION CHECK
-// -----------------------------
+// ---------------------------------
 
 function requireConnection(res) {
   if (
@@ -630,9 +625,9 @@ function requireConnection(res) {
   return true;
 }
 
-// -----------------------------
+// ---------------------------------
 // HISTORICAL REQUEST QUEUE
-// -----------------------------
+// ---------------------------------
 
 function requestHistorical(market, params) {
   const task = historicalQueue.then(async () => {
@@ -642,7 +637,6 @@ function requestHistorical(market, params) {
       const e = new Error(
         `Historical API cooldown active for ${market}.`
       );
-
       e.statusCode = 403;
       throw e;
     }
@@ -653,33 +647,25 @@ function requestHistorical(market, params) {
       (Date.now() - lastHistoricalRequestAt)
     );
 
-    if (wait > 0) {
-      await sleep(wait);
-    }
+    if (wait > 0) await sleep(wait);
 
     if (Date.now() < state.blockedUntil) {
       const e = new Error(
         `Historical API cooldown active for ${market}.`
       );
-
       e.statusCode = 403;
       throw e;
     }
 
     lastHistoricalRequestAt = Date.now();
 
-    console.log(
-      `Historical request started: ${market}`
-    );
+    console.log(`Historical request started: ${market}`);
 
     try {
       const response =
         await smartApi.getCandleData(params);
 
-      if (
-        !response ||
-        response.status !== true
-      ) {
+      if (!response || response.status !== true) {
         console.error(
           `Historical API unsuccessful: ${market}`,
           JSON.stringify({
@@ -698,11 +684,9 @@ function requestHistorical(market, params) {
         e.statusCode = 502;
         e.errorcode = response?.errorcode || null;
 
-        if (
-          /403|forbidden/i.test(
-            String(response?.message || "")
-          )
-        ) {
+        if (/403|forbidden/i.test(
+          String(response?.message || "")
+        )) {
           e.statusCode = 403;
         }
 
@@ -738,10 +722,8 @@ function requestHistorical(market, params) {
       state.lastError = info.message;
 
       const wrapped = new Error(info.message);
-
       wrapped.statusCode =
         info.status || error.statusCode || 502;
-
       wrapped.errorcode =
         info.code || error.errorcode || null;
 
@@ -749,15 +731,14 @@ function requestHistorical(market, params) {
     }
   });
 
-  // Keep the queue alive after a failed request.
   historicalQueue = task.catch(() => {});
 
   return task;
 }
 
-// -----------------------------
+// ---------------------------------
 // API ROUTES
-// -----------------------------
+// ---------------------------------
 
 app.get("/api/status", (req, res) => {
   res.json(publicStatus());
@@ -781,30 +762,15 @@ app.get("/api/markets", (req, res) => {
   });
 });
 
-// -----------------------------
+// ---------------------------------
 // LIVE STREAM (SSE)
-// -----------------------------
+// ---------------------------------
 
 app.get("/api/live-stream", (req, res) => {
-  res.setHeader(
-    "Content-Type",
-    "text/event-stream"
-  );
-
-  res.setHeader(
-    "Cache-Control",
-    "no-cache, no-transform"
-  );
-
-  res.setHeader(
-    "Connection",
-    "keep-alive"
-  );
-
-  res.setHeader(
-    "X-Accel-Buffering",
-    "no"
-  );
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
 
   res.flushHeaders?.();
 
@@ -833,9 +799,9 @@ app.get("/api/live-stream", (req, res) => {
   });
 });
 
-// -----------------------------
+// ---------------------------------
 // HISTORICAL CANDLES
-// -----------------------------
+// ---------------------------------
 
 app.get("/api/candles", async (req, res) => {
   if (!requireConnection(res)) return;
@@ -865,13 +831,9 @@ app.get("/api/candles", async (req, res) => {
   }
 
   const key = `${market}_${interval}`;
-
   const cached = candleCache.get(key);
 
-  if (
-    cached &&
-    Date.now() - cached.time < CACHE_TTL
-  ) {
+  if (cached && Date.now() - cached.time < CACHE_TTL) {
     return res.json({
       ...cached.data,
       cached: true
@@ -892,15 +854,13 @@ app.get("/api/candles", async (req, res) => {
     return res.status(503).json({
       success: false,
       market,
-      error:
-        `Historical API cooldown active for ${market}.`,
+      error: `Historical API cooldown active for ${market}.`,
       retryAfter: Math.ceil(
         (state.blockedUntil - Date.now()) / 1000
       )
     });
   }
 
-  // Prevent duplicate requests for the same market.
   if (candleInflight.has(key)) {
     try {
       const result = await candleInflight.get(key);
@@ -928,7 +888,6 @@ app.get("/api/candles", async (req, res) => {
   }
 
   const selected = MARKETS[market];
-
   const now = new Date();
 
   const from = new Date(
@@ -945,9 +904,7 @@ app.get("/api/candles", async (req, res) => {
 
   const promise = (async () => {
     try {
-      console.log(
-        `Historical request queued: ${market}`
-      );
+      console.log(`Historical request queued: ${market}`);
 
       const response = await requestHistorical(
         market,
@@ -1003,10 +960,8 @@ app.get("/api/candles", async (req, res) => {
       }
 
       const wrapped = new Error(info.message);
-
       wrapped.statusCode =
         info.status || error.statusCode || 502;
-
       wrapped.errorcode =
         error.errorcode || info.code;
 
@@ -1042,9 +997,9 @@ app.get("/api/candles", async (req, res) => {
   }
 });
 
-// -----------------------------
+// ---------------------------------
 // MANUAL RECONNECT
-// -----------------------------
+// ---------------------------------
 
 app.post("/api/reconnect", async (req, res) => {
   if (loginInProgress || wsConnecting) {
@@ -1065,16 +1020,15 @@ app.post("/api/reconnect", async (req, res) => {
     success:
       angelStatus === "CONNECTED" &&
       wsStatus === "CONNECTED",
-
     angelOne: angelStatus,
     websocket: wsStatus,
     error: lastError
   });
 });
 
-// -----------------------------
+// ---------------------------------
 // FRONTEND
-// -----------------------------
+// ---------------------------------
 
 app.get("*", (req, res) => {
   res.sendFile(
@@ -1082,9 +1036,9 @@ app.get("*", (req, res) => {
   );
 });
 
-// -----------------------------
+// ---------------------------------
 // SERVER START
-// -----------------------------
+// ---------------------------------
 
 const server = app.listen(PORT, () => {
   console.log(
@@ -1098,9 +1052,9 @@ const server = app.listen(PORT, () => {
   connectAngelOne(true);
 });
 
-// -----------------------------
+// ---------------------------------
 // GRACEFUL SHUTDOWN
-// -----------------------------
+// ---------------------------------
 
 function shutdown() {
   console.log("Server shutting down...");
