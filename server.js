@@ -3,7 +3,10 @@ require("dotenv").config();
 
 const express = require("express");
 const path = require("path");
-const { SmartAPI } = require("smartapi-javascript");
+const {
+  SmartAPI,
+  WebSocketV2
+} = require("smartapi-javascript");
 const { authenticator } = require("otplib");
 
 const app = express();
@@ -16,16 +19,19 @@ const MARKETS = {
   NIFTY: {
     name: "NIFTY 50",
     exchange: "NSE",
+    exchangeType: 1,
     token: "99926000"
   },
   BANKNIFTY: {
     name: "BANKNIFTY",
     exchange: "NSE",
+    exchangeType: 1,
     token: "99926009"
   },
   SENSEX: {
     name: "SENSEX",
     exchange: "BSE",
+    exchangeType: 3,
     token: "99919000"
   }
 };
@@ -42,11 +48,32 @@ const ALLOWED_INTERVALS = [
 ];
 
 let smartApi = null;
+let webSocket = null;
+
 let angelStatus = "NOT_CONNECTED";
+let wsStatus = "DISCONNECTED";
 let lastError = null;
 let sessionExpiresAt = null;
+
 let loginInProgress = false;
+let wsConnecting = false;
 let lastLoginAttempt = 0;
+
+const quoteCache = {};
+
+for (const [key, market] of Object.entries(MARKETS)) {
+  quoteCache[key] = {
+    name: market.name,
+    exchange: market.exchange,
+    token: market.token,
+    ltp: null,
+    close: null,
+    netChange: null,
+    percentChange: null,
+    source: "ANGEL_ONE_WEBSOCKET",
+    updatedAt: null
+  };
+}
 
 function getEnv(...names) {
   for (const name of names) {
@@ -60,7 +87,6 @@ function getEnv(...names) {
   return "";
 }
 
-// Indian Standard Time formatter
 function formatIST(date) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
@@ -92,7 +118,175 @@ function getAngelError(response) {
   };
 }
 
-// Angel One login
+function normalizeToken(token) {
+  return String(token || "")
+    .replace(/"/g, "")
+    .replace(/\u0000/g, "")
+    .trim();
+}
+
+function updateQuoteFromTick(tick) {
+  if (!tick || typeof tick !== "object") return;
+
+  const token = normalizeToken(tick.token);
+
+  const marketEntry = Object.entries(MARKETS).find(
+    ([key, market]) => market.token === token
+  );
+
+  if (!marketEntry) return;
+
+  const [key, market] = marketEntry;
+
+  // Angel One WebSocket prices are sent in paise.
+  const rawLtp = Number(tick.last_traded_price);
+
+  if (!Number.isFinite(rawLtp) || rawLtp <= 0) return;
+
+  const ltp = rawLtp / 100;
+
+  let close = quoteCache[key].close;
+
+  if (tick.close_price !== undefined) {
+    const rawClose = Number(tick.close_price);
+
+    if (Number.isFinite(rawClose) && rawClose > 0) {
+      close = rawClose / 100;
+    }
+  }
+
+  const netChange =
+    Number.isFinite(close) && close > 0
+      ? ltp - close
+      : null;
+
+  const percentChange =
+    Number.isFinite(close) && close > 0
+      ? (netChange / close) * 100
+      : null;
+
+  quoteCache[key] = {
+    name: market.name,
+    exchange: market.exchange,
+    token: market.token,
+    ltp,
+    close: close ?? null,
+    netChange,
+    percentChange,
+    source: "ANGEL_ONE_WEBSOCKET",
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function subscribeMarket(exchangeType, tokens, label) {
+  if (!webSocket) return;
+
+  webSocket.fetchData({
+    correlationID: `market_${label}_${Date.now()}`,
+    action: 1,
+    mode: 2,
+    exchangeType,
+    tokens
+  });
+
+  console.log(
+    `WebSocket subscribed: ${label}`,
+    tokens
+  );
+}
+
+async function connectWebSocket(sessionData) {
+  if (wsConnecting) return;
+
+  const apiKey = getEnv("ANGEL_API_KEY");
+  const clientCode = getEnv(
+    "ANGEL_CLIENT_ID",
+    "ANGEL_CLIENT_CODE"
+  );
+
+  const jwtToken = sessionData?.jwtToken;
+  const feedToken = sessionData?.feedToken;
+
+  if (!jwtToken || !feedToken) {
+    throw new Error(
+      "Angel One login response is missing JWT token or feed token."
+    );
+  }
+
+  if (!apiKey || !clientCode) {
+    throw new Error(
+      "Angel One API key or client ID is missing."
+    );
+  }
+
+  wsConnecting = true;
+  wsStatus = "CONNECTING";
+
+  try {
+    if (webSocket) {
+      try {
+        webSocket.close();
+      } catch (_) {}
+      webSocket = null;
+    }
+
+    const socket = new WebSocketV2({
+      jwttoken: jwtToken,
+      apikey: apiKey,
+      clientcode: clientCode,
+      feedtype: feedToken
+    });
+
+    webSocket = socket;
+
+    // Register tick handler before connecting.
+    socket.on("tick", (tick) => {
+      try {
+        updateQuoteFromTick(tick);
+      } catch (error) {
+        console.error("Tick processing error:", error.message);
+      }
+    });
+
+    await socket.connect();
+
+    // Subscribe separately for NSE and BSE.
+    subscribeMarket(
+      1,
+      [
+        MARKETS.NIFTY.token,
+        MARKETS.BANKNIFTY.token
+      ],
+      "NSE"
+    );
+
+    subscribeMarket(
+      3,
+      [
+        MARKETS.SENSEX.token
+      ],
+      "BSE"
+    );
+
+    wsStatus = "CONNECTED";
+    console.log("Angel One WebSocket connected.");
+
+  } catch (error) {
+    wsStatus = "ERROR";
+    webSocket = null;
+
+    console.error(
+      "WebSocket connection error:",
+      error.message
+    );
+
+    throw error;
+
+  } finally {
+    wsConnecting = false;
+  }
+}
+
 async function connectAngelOne(force = false) {
   if (loginInProgress) return;
 
@@ -120,12 +314,7 @@ async function connectAngelOne(force = false) {
 
   const totpSecret = getEnv("ANGEL_TOTP_SECRET");
 
-  if (
-    !apiKey ||
-    !clientCode ||
-    !password ||
-    !totpSecret
-  ) {
+  if (!apiKey || !clientCode || !password || !totpSecret) {
     angelStatus = "MISSING_CREDENTIALS";
     lastError = "Missing Angel One environment variables.";
     loginInProgress = false;
@@ -156,27 +345,30 @@ async function connectAngelOne(force = false) {
       !session.data?.jwtToken
     ) {
       const info = getAngelError(session);
+
       throw new Error(
         `${info.message} (${info.errorcode || "NO_CODE"})`
       );
     }
 
     smartApi = api;
-    angelStatus = "CONNECTED";
-    lastError = null;
 
     sessionExpiresAt = new Date(
       Date.now() + 7.5 * 60 * 60 * 1000
     ).toISOString();
 
-    console.log("Angel One connected successfully.");
+    await connectWebSocket(session.data);
+
+    angelStatus = "CONNECTED";
+    lastError = null;
+
+    console.log("Angel One login successful.");
 
   } catch (error) {
-    smartApi = null;
-    angelStatus = "AUTHENTICATION_FAILED";
-    lastError = error.message || "Angel One login failed.";
+    angelStatus = "CONNECTION_FAILED";
+    lastError = error.message || "Angel One connection failed.";
 
-    console.error("Angel login error:", lastError);
+    console.error("Angel One error:", lastError);
 
   } finally {
     loginInProgress = false;
@@ -188,78 +380,14 @@ function requireConnection(res) {
     res.status(503).json({
       success: false,
       error: lastError || "Angel One is not connected.",
-      angelOne: angelStatus
+      angelOne: angelStatus,
+      websocket: wsStatus
     });
 
     return false;
   }
 
   return true;
-}
-
-// Market quote API
-async function getQuotes() {
-  const exchangeTokens = {
-    NSE: [
-      MARKETS.NIFTY.token,
-      MARKETS.BANKNIFTY.token
-    ],
-    BSE: [
-      MARKETS.SENSEX.token
-    ]
-  };
-
-  // Correct JavaScript SDK method
-  const result = await smartApi.marketData({
-    mode: "FULL",
-    exchangeTokens
-  });
-
-  if (!result || result.status !== true) {
-    const info = getAngelError(result);
-
-    throw new Error(
-      `Market API: ${info.message}; code: ${info.errorcode || "UNKNOWN"}`
-    );
-  }
-
-  const fetched = Array.isArray(result.data?.fetched)
-    ? result.data.fetched
-    : [];
-
-  const output = {};
-
-  for (const [key, market] of Object.entries(MARKETS)) {
-    const quote = fetched.find(
-      item =>
-        String(item.symbolToken) === market.token
-    );
-
-    if (!quote) {
-      output[key] = {
-        name: market.name,
-        exchange: market.exchange,
-        token: market.token,
-        ltp: null,
-        error: "Quote not returned by Angel One."
-      };
-
-      continue;
-    }
-
-    output[key] = {
-      name: market.name,
-      exchange: market.exchange,
-      token: market.token,
-      ltp: Number(quote.ltp),
-      close: Number(quote.close),
-      netChange: Number(quote.netChange),
-      percentChange: Number(quote.percentChange),
-      source: "ANGEL_ONE"
-    };
-  }
-
-  return output;
 }
 
 // Status
@@ -269,6 +397,7 @@ app.get("/api/status", (req, res) => {
     app: "AI Trading Bot Pro V5",
     mode: "PAPER_TRADING",
     angelOne: angelStatus,
+    websocket: wsStatus,
     lastError,
     sessionExpiresAt,
     markets: Object.keys(MARKETS),
@@ -280,7 +409,6 @@ app.get("/api/status", (req, res) => {
         getEnv("ANGEL_PASSWORD", "ANGEL_PIN") &&
         getEnv("ANGEL_TOTP_SECRET")
       ),
-
       forexConfigured: Boolean(
         getEnv("TWELVE_DATA_API_KEY")
       )
@@ -294,7 +422,8 @@ app.get("/api/status", (req, res) => {
 app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
-    angelOne: angelStatus
+    angelOne: angelStatus,
+    websocket: wsStatus
   });
 });
 
@@ -313,31 +442,21 @@ app.post("/api/reconnect", async (req, res) => {
   res.json({
     success: angelStatus === "CONNECTED",
     angelOne: angelStatus,
+    websocket: wsStatus,
     error: lastError
   });
 });
 
-// Market data
-app.get("/api/market-data", async (req, res) => {
+// Live market data from WebSocket cache
+app.get("/api/market-data", (req, res) => {
   if (!requireConnection(res)) return;
 
-  try {
-    const markets = await getQuotes();
-
-    res.json({
-      success: true,
-      markets,
-      updatedAt: new Date().toISOString()
-    });
-
-  } catch (error) {
-    console.error("Market data error:", error);
-
-    res.status(502).json({
-      success: false,
-      error: error.message
-    });
-  }
+  res.json({
+    success: true,
+    markets: quoteCache,
+    websocket: wsStatus,
+    updatedAt: new Date().toISOString()
+  });
 });
 
 // Historical candles
@@ -390,17 +509,10 @@ app.get("/api/candles", async (req, res) => {
       todate: formatIST(now)
     };
 
-    console.log("Candle request:", market, params);
-
     const response = await smartApi.getCandleData(params);
 
     if (!response || response.status !== true) {
       const info = getAngelError(response);
-
-      console.error("Angel Candle API error:", {
-        market,
-        ...info
-      });
 
       return res.status(502).json({
         success: false,
@@ -428,13 +540,12 @@ app.get("/api/candles", async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Candle request exception:", error);
+    console.error("Candle request error:", error);
 
     res.status(502).json({
       success: false,
       market,
-      error: error.message || "Candle request failed.",
-      details: error.response?.data || null
+      error: error.message || "Candle request failed."
     });
   }
 });
@@ -454,8 +565,12 @@ app.listen(PORT, () => {
 
   connectAngelOne(true);
 
+  // Retry login if connection is lost.
   setInterval(() => {
-    if (angelStatus !== "CONNECTED") {
+    if (
+      angelStatus !== "CONNECTED" &&
+      !loginInProgress
+    ) {
       connectAngelOne(true);
     }
   }, 60000);
