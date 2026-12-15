@@ -7,19 +7,87 @@
 <meta name="theme-color" content="#061329">
 <title>AARADHYA TRADING BOT</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
+
 <style>
-:root{--bg:#061329;--panel:#0d1d36;--panel2:#102541;--border:#203957;--text:#eaf2ff;--muted:#8fa7c5;--green:#19d49a;--red:#ff5570;--yellow:#ffc857;--blue:#48a8ff}
+:root{
+--bg:#061329;
+--panel:#0d1d36;
+--panel2:#102541;
+--border:#203957;
+--text:#eaf2ff;
+--muted:#8fa7c5;
+--green:#19d49a;
+--red:#ff5570;
+--yellow:#ffc857;
+--blue:#48a8ff
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:Arial;padding:12px}
-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:14px;gap:10px}
-h1{font-size:21px}
+body{
+background:var(--bg);
+color:var(--text);
+font-family:Arial,sans-serif;
+padding:12px
+}
+header{
+display:flex;
+justify-content:space-between;
+align-items:center;
+flex-wrap:wrap;
+margin-bottom:14px;
+gap:10px
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-logo{
+width:50px;height:50px;
+border-radius:13px;
+background:linear-gradient(135deg,#173f70,#087ac2);
+display:flex;align-items:center;justify-content:center;
+font-size:27px;color:white;
+border:1px solid var(--blue);
+box-shadow:0 0 16px #087ac255
+}
+.brand-title{
+font-size:24px;
+font-weight:800;
+letter-spacing:1px;
+color:#fff
+}
+.brand-subtitle{
+color:var(--blue);
+font-size:12px;
+font-weight:bold;
+letter-spacing:2px;
+margin-top:4px
+}
+.brand-tagline{
+color:var(--muted);
+font-size:11px;
+margin-top:4px
+}
 .sub,.muted{color:var(--muted);font-size:12px;margin-top:5px}
-.status{padding:8px 12px;border-radius:20px;background:#352c15;color:var(--yellow);font-size:12px}
+.status{
+padding:8px 12px;
+border-radius:20px;
+background:#352c15;
+color:var(--yellow);
+font-size:12px
+}
 .online{background:#103b32;color:var(--green)}
-.panel{background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:14px;margin-bottom:12px}
+.panel{
+background:var(--panel);
+border:1px solid var(--border);
+border-radius:13px;
+padding:14px;
+margin-bottom:12px
+}
 .section-title{font-size:14px;font-weight:bold;margin-bottom:12px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-.market,.stat{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px}
+.market,.stat{
+background:var(--panel2);
+border:1px solid var(--border);
+border-radius:10px;
+padding:12px
+}
 .market{cursor:pointer}
 .market.active{border-color:var(--blue)}
 .market-name,small{color:var(--muted);font-size:12px}
@@ -29,24 +97,61 @@ h1{font-size:21px}
 .red{color:var(--red)}
 .yellow{color:var(--yellow)}
 .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-button{background:#17365b;color:white;border:1px solid #315477;border-radius:8px;padding:10px 12px;font-size:13px;cursor:pointer}
+button{
+background:#17365b;
+color:white;
+border:1px solid #315477;
+border-radius:8px;
+padding:10px 12px;
+font-size:13px;
+cursor:pointer
+}
 button.active{background:#1767a9}
 button:disabled{opacity:.5}
 #chart{height:330px;width:100%;margin-top:12px}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.stat strong{display:block;font-size:16px;margin-top:6px;overflow-wrap:anywhere}
-.signal{background:var(--panel2);padding:16px;text-align:center;border-radius:10px}
+.stat strong{
+display:block;
+font-size:16px;
+margin-top:6px;
+overflow-wrap:anywhere
+}
+.signal{
+background:var(--panel2);
+padding:16px;
+text-align:center;
+border-radius:10px
+}
 .signal-name{font-size:25px;font-weight:bold;margin:10px}
-.signal-details{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.signal-details{
+display:grid;
+grid-template-columns:repeat(3,1fr);
+gap:8px;
+margin-top:12px
+}
 .signal-details div{background:#0a1b31;padding:10px;border-radius:8px}
-.error{color:var(--red);font-size:12px;margin-top:9px;white-space:pre-wrap}
+.error{
+color:var(--red);
+font-size:12px;
+margin-top:9px;
+white-space:pre-wrap
+}
 table{width:100%;border-collapse:collapse;font-size:12px}
 td,th{padding:9px;border-bottom:1px solid var(--border);text-align:left}
 th{color:var(--muted)}
 .table-wrap{overflow-x:auto}
-.notice{border-left:3px solid var(--yellow);padding:9px 11px;background:#18263a;color:#c6d5e8;font-size:12px;line-height:1.5;margin-top:10px}
+.notice{
+border-left:3px solid var(--yellow);
+padding:9px 11px;
+background:#18263a;
+color:#c6d5e8;
+font-size:12px;
+line-height:1.5;
+margin-top:10px
+}
 @media(max-width:600px){
 body{padding:8px}
+.brand-title{font-size:21px}
 .grid{grid-template-columns:1fr}
 .stats{grid-template-columns:repeat(2,1fr)}
 #chart{height:280px}
@@ -54,12 +159,17 @@ body{padding:8px}
 }
 </style>
 </head>
+
 <body>
 
 <header>
-<div>
-<h1>AARADHYA TRADING BOT</h1>
-<div class="sub">Market analysis · NIFTY / BANKNIFTY / SENSEX · Paper trading only</div>
+<div class="brand">
+  <div class="brand-logo">📈</div>
+  <div>
+    <div class="brand-title">AARADHYA</div>
+    <div class="brand-subtitle">TRADING BOT</div>
+    <div class="brand-tagline">SMART MARKET MONITOR</div>
+  </div>
 </div>
 <div id="connection" class="status">CONNECTING</div>
 </header>
@@ -157,7 +267,9 @@ Signals are technical calculations, not guaranteed predictions or personal finan
 <div class="section-title">Signal History</div>
 <div class="table-wrap">
 <table>
-<thead><tr><th>Time</th><th>Market</th><th>Signal</th><th>Price</th><th>Strength</th><th>Reason</th></tr></thead>
+<thead>
+<tr><th>Time</th><th>Market</th><th>Signal</th><th>Price</th><th>Strength</th><th>Reason</th></tr>
+</thead>
 <tbody id="history"><tr><td colspan="6">No signals yet</td></tr></tbody>
 </table>
 </div>
