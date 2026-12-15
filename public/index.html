@@ -3,238 +3,208 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#061329">
-<title>AI Trading Bot Pro V6</title>
+<title>AI Trading Bot Pro V7</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{
- --bg:#061329;--panel:#0d1d36;--panel2:#102541;
- --border:#203957;--text:#eaf2ff;--muted:#8fa7c5;
- --green:#19d49a;--red:#ff5570;--yellow:#ffc857;--blue:#48a8ff;
+--bg:#061329;--panel:#0d1d36;--panel2:#102541;
+--border:#203957;--text:#eaf2ff;--muted:#8fa7c5;
+--green:#19d49a;--red:#ff5570;--yellow:#ffc857;--blue:#48a8ff;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:Arial,sans-serif;padding:14px}
-header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+body{background:var(--bg);color:var(--text);font-family:Arial;padding:12px}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 h1{font-size:21px}
-.sub{color:var(--muted);font-size:12px;margin-top:5px}
+.sub,.muted{color:var(--muted);font-size:12px;margin-top:5px}
 .status{padding:8px 12px;border-radius:20px;background:#352c15;color:var(--yellow);font-size:12px}
-.status.online{background:#103b32;color:var(--green)}
-.panel{background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:14px;margin-bottom:13px}
+.online{background:#103b32;color:var(--green)}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:14px;margin-bottom:12px}
 .section-title{font-size:14px;font-weight:bold;margin-bottom:12px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.market{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px;cursor:pointer}
-.market.active{border:1px solid var(--blue);background:#102c4d}
-.market-name{font-size:13px;color:var(--muted)}
-.price{font-size:19px;font-weight:bold;margin-top:7px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.market,.stat{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px}
+.market{cursor:pointer}
+.market.active{border-color:var(--blue)}
+.market-name,small{color:var(--muted);font-size:12px}
+.price{font-size:20px;font-weight:bold;margin-top:8px}
 .change{font-size:12px;margin-top:5px}
 .green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--yellow)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 button,select{background:#17365b;color:white;border:1px solid #315477;border-radius:8px;padding:10px 12px;font-size:13px;cursor:pointer}
 button.active{background:#1767a9}
-button:disabled{opacity:.5;cursor:not-allowed}
-.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-#chart{height:350px;width:100%}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-.stat{background:var(--panel2);padding:11px;border-radius:9px}
-.stat small{color:var(--muted);display:block;font-size:11px}
+button:disabled{opacity:.5}
+#chart{height:330px;width:100%;margin-top:12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .stat strong{display:block;font-size:16px;margin-top:6px;overflow-wrap:anywhere}
-.signal{padding:17px;border-radius:12px;background:var(--panel2);text-align:center}
-.signal-name{font-size:27px;font-weight:bold;margin:7px}
+.signal{background:var(--panel2);padding:16px;text-align:center;border-radius:10px}
+.signal-name{font-size:27px;font-weight:bold;margin:10px}
 .signal-details{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .signal-details div{background:#0a1b31;padding:10px;border-radius:8px}
-.signal-details small{color:var(--muted);display:block;font-size:11px}
-.signal-details strong{display:block;margin-top:5px;font-size:14px}
+.error{color:var(--red);font-size:12px;margin-top:9px;white-space:pre-wrap}
 table{width:100%;border-collapse:collapse;font-size:12px}
-th,td{padding:10px 7px;border-bottom:1px solid var(--border);text-align:left}
+td,th{padding:9px;border-bottom:1px solid var(--border);text-align:left}
 th{color:var(--muted)}
 .table-wrap{overflow-x:auto}
-.muted{color:var(--muted);font-size:12px}
-.error{color:var(--red);font-size:12px;margin-top:8px;white-space:pre-wrap}
-.footer{text-align:center;color:var(--muted);font-size:11px;padding:15px}
 @media(max-width:600px){
- body{padding:9px}.grid{grid-template-columns:1fr}
- .stats{grid-template-columns:repeat(2,1fr)}
- #chart{height:290px}
- .signal-details{grid-template-columns:repeat(2,1fr)}
- h1{font-size:18px}
+body{padding:8px}
+.grid{grid-template-columns:1fr}
+.stats{grid-template-columns:repeat(2,1fr)}
+#chart{height:280px}
+.signal-details{grid-template-columns:repeat(2,1fr)}
 }
 </style>
 </head>
 <body>
 
 <header>
- <div>
-  <h1>AI Trading Bot Pro V6</h1>
-  <div class="sub">Live Market Analysis · Paper Trading</div>
- </div>
- <div id="connection" class="status">CONNECTING...</div>
+<div>
+<h1>AI Trading Bot Pro V7</h1>
+<div class="sub">AI Market Analysis · Background Data · Paper Trading</div>
+</div>
+<div id="connection" class="status">CONNECTING</div>
 </header>
 
 <div class="panel">
- <div class="section-title">Market Watch</div>
- <div class="grid">
-  <div class="market active" id="card-NIFTY" onclick="selectMarket('NIFTY')">
-   <div class="market-name">NIFTY 50</div>
-   <div class="price" id="price-NIFTY">--</div>
-   <div class="change" id="change-NIFTY">Waiting for data</div>
-  </div>
-  <div class="market" id="card-BANKNIFTY" onclick="selectMarket('BANKNIFTY')">
-   <div class="market-name">BANK NIFTY</div>
-   <div class="price" id="price-BANKNIFTY">--</div>
-   <div class="change" id="change-BANKNIFTY">Waiting for data</div>
-  </div>
-  <div class="market" id="card-SENSEX" onclick="selectMarket('SENSEX')">
-   <div class="market-name">SENSEX</div>
-   <div class="price" id="price-SENSEX">--</div>
-   <div class="change" id="change-SENSEX">Waiting for data</div>
-  </div>
- </div>
+<div class="section-title">Market Watch</div>
+<div class="grid">
+<div class="market active" id="card-NIFTY" onclick="selectMarket('NIFTY')">
+<div class="market-name">NIFTY 50</div>
+<div class="price" id="price-NIFTY">--</div>
+<div class="change" id="change-NIFTY">Waiting</div>
+</div>
+<div class="market" id="card-BANKNIFTY" onclick="selectMarket('BANKNIFTY')">
+<div class="market-name">BANK NIFTY</div>
+<div class="price" id="price-BANKNIFTY">--</div>
+<div class="change" id="change-BANKNIFTY">Waiting</div>
+</div>
+<div class="market" id="card-SENSEX" onclick="selectMarket('SENSEX')">
+<div class="market-name">SENSEX</div>
+<div class="price" id="price-SENSEX">--</div>
+<div class="change" id="change-SENSEX">Waiting</div>
+</div>
+</div>
 </div>
 
 <div class="panel">
- <div class="controls" style="justify-content:space-between">
-  <div>
-   <div class="section-title" id="chartTitle">NIFTY 50 Chart</div>
-   <div class="muted">Live candles from backend</div>
-  </div>
-  <div class="controls">
-   <button id="tf1" class="active" onclick="setTimeframe('ONE_MINUTE')">1 Min</button>
-   <button id="tf5" onclick="setTimeframe('FIVE_MINUTE')">5 Min</button>
-   <button onclick="loadCandles()">Refresh</button>
-  </div>
- </div>
- <div id="chart"></div>
- <div class="error" id="chartError"></div>
+<div class="controls" style="justify-content:space-between">
+<div class="section-title" id="chartTitle">NIFTY Chart</div>
+<div class="controls">
+<button id="tf1" class="active" onclick="setTimeframe(1)">1 Min</button>
+<button id="tf5" onclick="setTimeframe(5)">5 Min</button>
+<button onclick="loadSelected()">Refresh</button>
+</div>
+</div>
+<div id="chart"></div>
+<div class="error" id="chartError"></div>
 </div>
 
 <div class="panel">
- <div class="section-title">AI Technical Signal</div>
- <div class="signal">
-  <div class="muted" id="signalMarket">NIFTY 50</div>
-  <div class="signal-name yellow" id="signalName">WAIT</div>
-  <div class="muted" id="signalReason">Waiting for candle data...</div>
-  <div class="signal-details">
-   <div><small>Signal Strength</small><strong id="strength">--</strong></div>
-   <div><small>Entry Price</small><strong id="entry">--</strong></div>
-   <div><small>Stop Loss</small><strong id="stoploss">--</strong></div>
-   <div><small>Target 1</small><strong id="target1">--</strong></div>
-   <div><small>Target 2</small><strong id="target2">--</strong></div>
-   <div><small>5 Min Trend</small><strong id="trend">--</strong></div>
-  </div>
- </div>
- <div class="muted" style="margin-top:10px">
-  Indicators: EMA 9/21 · RSI 14 · MACD · VWAP · Supertrend · ATR · Volume
- </div>
+<div class="section-title">AI Technical Signal</div>
+<div class="signal">
+<div class="muted" id="signalMarket">NIFTY</div>
+<div class="signal-name yellow" id="signalName">WAIT</div>
+<div class="muted" id="signalReason">Waiting for data</div>
+<div class="signal-details">
+<div><small>Strength</small><strong id="strength">--</strong></div>
+<div><small>Entry</small><strong id="entry">--</strong></div>
+<div><small>Stop Loss</small><strong id="stoploss">--</strong></div>
+<div><small>Target 1</small><strong id="target1">--</strong></div>
+<div><small>Target 2</small><strong id="target2">--</strong></div>
+<div><small>5 Min Trend</small><strong id="trend">--</strong></div>
+</div>
+</div>
 </div>
 
 <div class="panel">
- <div class="section-title">Market Indicators</div>
- <div class="stats">
-  <div class="stat"><small>Current Price</small><strong id="indPrice">--</strong></div>
-  <div class="stat"><small>EMA 9</small><strong id="ema9">--</strong></div>
-  <div class="stat"><small>EMA 21</small><strong id="ema21">--</strong></div>
-  <div class="stat"><small>RSI 14</small><strong id="rsi">--</strong></div>
-  <div class="stat"><small>MACD Histogram</small><strong id="macd">--</strong></div>
-  <div class="stat"><small>VWAP</small><strong id="vwap">--</strong></div>
-  <div class="stat"><small>Supertrend</small><strong id="supertrend">--</strong></div>
-  <div class="stat"><small>ATR</small><strong id="atr">--</strong></div>
-  <div class="stat"><small>Volume</small><strong id="volume">--</strong></div>
- </div>
+<div class="section-title">Market Indicators</div>
+<div class="stats">
+<div class="stat"><small>Price</small><strong id="indPrice">--</strong></div>
+<div class="stat"><small>EMA 9</small><strong id="ema9">--</strong></div>
+<div class="stat"><small>EMA 21</small><strong id="ema21">--</strong></div>
+<div class="stat"><small>RSI 14</small><strong id="rsi">--</strong></div>
+<div class="stat"><small>MACD</small><strong id="macd">--</strong></div>
+<div class="stat"><small>VWAP</small><strong id="vwap">--</strong></div>
+<div class="stat"><small>ATR</small><strong id="atr">--</strong></div>
+<div class="stat"><small>Volume</small><strong id="volume">--</strong></div>
+</div>
 </div>
 
 <div class="panel">
- <div class="controls" style="justify-content:space-between">
-  <div class="section-title">Paper Trading</div>
-  <span class="status online">PAPER MODE ONLY</span>
- </div>
- <div class="stats">
-  <div class="stat"><small>Virtual Balance</small><strong id="balance">100000</strong></div>
-  <div class="stat"><small>Open Position</small><strong id="position">NONE</strong></div>
-  <div class="stat"><small>Realised P/L</small><strong id="pnl">0.00</strong></div>
- </div>
- <div class="controls" style="margin-top:12px">
-  <button onclick="paperTrade('BUY')">Paper Buy</button>
-  <button onclick="paperTrade('SELL')">Paper Sell</button>
-  <button onclick="closePaperTrade()">Close Position</button>
- </div>
- <div class="muted" id="paperMessage" style="margin-top:10px">No paper position open.</div>
+<div class="section-title">Paper Trading</div>
+<div class="stats">
+<div class="stat"><small>Balance</small><strong id="balance">100000</strong></div>
+<div class="stat"><small>Position</small><strong id="position">NONE</strong></div>
+<div class="stat"><small>Realised P/L</small><strong id="pnl">0</strong></div>
+</div>
+<div class="controls" style="margin-top:12px">
+<button onclick="paperTrade('BUY')">Paper Buy</button>
+<button onclick="paperTrade('SELL')">Paper Sell</button>
+<button onclick="closeTrade()">Close Position</button>
+</div>
+<div class="muted" id="paperMessage">Paper mode only.</div>
 </div>
 
 <div class="panel">
- <div class="section-title">Signal History</div>
- <div class="table-wrap">
-  <table>
-   <thead><tr><th>Time</th><th>Market</th><th>Signal</th><th>Price</th><th>Strength</th></tr></thead>
-   <tbody id="history">
-    <tr><td colspan="5" class="muted">No signals yet</td></tr>
-   </tbody>
-  </table>
- </div>
+<div class="section-title">Signal History</div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Time</th><th>Market</th><th>Signal</th><th>Price</th><th>Strength</th></tr></thead>
+<tbody id="history"><tr><td colspan="5">No signals yet</td></tr></tbody>
+</table>
+</div>
 </div>
 
 <div class="panel">
- <div class="section-title">Backend Status</div>
- <div class="stats">
-  <div class="stat"><small>API</small><strong id="apiStatus">Checking</strong></div>
-  <div class="stat"><small>Angel One</small><strong id="angelStatus">Checking</strong></div>
-  <div class="stat"><small>WebSocket</small><strong id="wsStatus">Checking</strong></div>
- </div>
- <div class="error" id="backendError"></div>
- <div class="controls" style="margin-top:12px">
-  <button onclick="checkBackend()">Check Connection</button>
-  <button onclick="reconnectBackend()">Reconnect</button>
- </div>
+<div class="section-title">Backend Status</div>
+<div class="stats">
+<div class="stat"><small>API</small><strong id="apiStatus">Checking</strong></div>
+<div class="stat"><small>Angel One</small><strong id="angelStatus">Checking</strong></div>
+<div class="stat"><small>WebSocket</small><strong id="wsStatus">Checking</strong></div>
 </div>
-
-<div class="footer">
- AI Trading Bot Pro V6 · Paper Trading Only · Signals are not guaranteed
+<div class="error" id="backendError"></div>
+<div class="controls" style="margin-top:12px">
+<button onclick="checkBackend()">Check</button>
+<button onclick="reconnectBackend()">Reconnect</button>
+</div>
 </div>
 
 <script>
 "use strict";
 
-const API = "";
-const MARKETS = ["NIFTY","BANKNIFTY","SENSEX"];
+const MARKETS=["NIFTY","BANKNIFTY","SENSEX"];
 
-let selectedMarket = "NIFTY";
-let timeframe = "ONE_MINUTE";
-let chart, candleSeries;
-let candleData = [];
-let oneMinuteData = [];
-let fiveMinuteData = [];
-let currentSignal = null;
-let lastHistoryKey = "";
-let requestBusy = false;
-let lastAnalysisAt = 0;
-let eventSource = null;
+let selectedMarket="NIFTY";
+let timeframe=1;
+let chart,series;
+let dataStore={};
+let requestBusy=false;
+let currentSignal=null;
+let lastHistoryKey="";
+let eventSource=null;
 
-let paper = {
- balance:100000,
- position:null,
- realised:0
-};
+let paper={balance:100000,position:null,realised:0};
 
-function $(id){return document.getElementById(id)}
-function fmt(n){
- return Number.isFinite(Number(n)) ? Number(n).toFixed(2) : "--";
-}
-function setText(id,value){$(id).textContent=value}
+const $=id=>document.getElementById(id);
+const fmt=n=>Number.isFinite(Number(n))?Number(n).toFixed(2):"--";
+const text=(id,value)=>$(id).textContent=value;
 
 function initChart(){
  if(!window.LightweightCharts){
-  setText("chartError","Chart library could not load.");
+  text("chartError","Chart library failed to load.");
   return;
  }
+
  chart=LightweightCharts.createChart($("chart"),{
   width:$("chart").clientWidth,
   height:$("chart").clientHeight,
   layout:{background:{color:"#0d1d36"},textColor:"#dce8f8"},
   grid:{vertLines:{color:"#203957"},horzLines:{color:"#203957"}},
-  rightPriceScale:{borderColor:"#294563"},
-  timeScale:{borderColor:"#294563",timeVisible:true,secondsVisible:false},
-  crosshair:{mode:1}
+  timeScale:{timeVisible:true,secondsVisible:false},
+  rightPriceScale:{borderColor:"#294563"}
  });
- candleSeries=chart.addCandlestickSeries({
+
+ series=chart.addCandlestickSeries({
   upColor:"#19d49a",
   downColor:"#ff5570",
   borderUpColor:"#19d49a",
@@ -242,329 +212,234 @@ function initChart(){
   wickUpColor:"#19d49a",
   wickDownColor:"#ff5570"
  });
+
  window.addEventListener("resize",()=>{
-  if(chart) chart.applyOptions({width:$("chart").clientWidth});
+  chart.applyOptions({width:$("chart").clientWidth});
  });
 }
 
-function normaliseCandles(raw){
- if(!Array.isArray(raw)) return [];
+async function apiGet(url){
+ const r=await fetch(url,{cache:"no-store"});
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok) throw new Error(
+  d.error||"HTTP "+r.status+
+  (d.retryAfter?" · Retry after "+d.retryAfter+" seconds":"")
+ );
+ return d;
+}
+
+function parseCandles(raw){
+ if(!Array.isArray(raw))return [];
+
  return raw.map(row=>{
-  if(Array.isArray(row)){
-   return {
-    time:Math.floor(new Date(row[0]).getTime()/1000),
-    open:Number(row[1]),
-    high:Number(row[2]),
-    low:Number(row[3]),
-    close:Number(row[4]),
-    volume:Number(row[5]||0)
-   };
-  }
-  const date=row.time||row.timestamp||row[0];
+  const date=Array.isArray(row)?row[0]:(row.time||row.timestamp);
+  const time=typeof date==="number"
+   ?(date>1e12?Math.floor(date/1000):date)
+   :Math.floor(new Date(date).getTime()/1000);
+
   return {
-   time:typeof date==="number" ? (date>1e12?Math.floor(date/1000):date) : Math.floor(new Date(date).getTime()/1000),
-   open:Number(row.open??row.o),
-   high:Number(row.high??row.h),
-   low:Number(row.low??row.l),
-   close:Number(row.close??row.c),
-   volume:Number(row.volume??row.v??0)
+   time,
+   open:Number(Array.isArray(row)?row[1]:row.open),
+   high:Number(Array.isArray(row)?row[2]:row.high),
+   low:Number(Array.isArray(row)?row[3]:row.low),
+   close:Number(Array.isArray(row)?row[4]:row.close),
+   volume:Number(Array.isArray(row)?row[5]||0:row.volume||0)
   };
  }).filter(c=>
   Number.isFinite(c.time)&&
-  Number.isFinite(c.open)&&Number.isFinite(c.high)&&
-  Number.isFinite(c.low)&&Number.isFinite(c.close)
+  Number.isFinite(c.open)&&
+  Number.isFinite(c.high)&&
+  Number.isFinite(c.low)&&
+  Number.isFinite(c.close)
  ).sort((a,b)=>a.time-b.time);
 }
 
-async function apiGet(path){
- const response=await fetch(API+path,{cache:"no-store"});
- const data=await response.json().catch(()=>({}));
- if(!response.ok) throw new Error(data.error||"HTTP "+response.status);
- return data;
-}
+function aggregateFive(data){
+ const map=new Map();
 
-function extractCandles(data){
- if(Array.isArray(data)) return data;
- return data.candles||data.data||data.result||data.values||[];
-}
-
-async function loadCandles(){
- if(requestBusy) return;
- requestBusy=true;
- $("chartError").textContent="";
- try{
-  const market=selectedMarket;
-  const tf=timeframe;
-  const data=await apiGet(
-   "/api/candles?market="+encodeURIComponent(market)+
-   "&interval="+encodeURIComponent(tf)
-  );
-  if(market!==selectedMarket||tf!==timeframe) return;
-
-  const raw=extractCandles(data);
-  const parsed=normaliseCandles(raw);
-
-  if(!parsed.length){
-   throw new Error(data.error||"No candle data returned by backend.");
-  }
-
-  candleData=parsed;
-  if(tf==="ONE_MINUTE") oneMinuteData=parsed;
-  if(tf==="FIVE_MINUTE") fiveMinuteData=parsed;
-
-  candleSeries.setData(parsed);
-  chart.timeScale().fitContent();
-  setText("chartTitle",market+" Chart · "+(tf==="ONE_MINUTE"?"1 Minute":"5 Minute"));
-
-  await analyseSelectedMarket();
- }catch(err){
-  $("chartError").textContent=err.message;
- }finally{
-  requestBusy=false;
- }
-}
-
-function setTimeframe(tf){
- timeframe=tf;
- $("tf1").classList.toggle("active",tf==="ONE_MINUTE");
- $("tf5").classList.toggle("active",tf==="FIVE_MINUTE");
- loadCandles();
-}
-
-function selectMarket(market){
- selectedMarket=market;
- document.querySelectorAll(".market").forEach(el=>el.classList.remove("active"));
- $("card-"+market).classList.add("active");
- setText("signalMarket",market);
- setText("chartTitle",market+" Chart");
- oneMinuteData=[];
- fiveMinuteData=[];
- candleData=[];
- currentSignal=null;
- lastHistoryKey="";
- loadCandles();
- refreshQuotes();
-}
-
-function ema(values,period){
- if(values.length<period) return [];
- const result=[];
- const k=2/(period+1);
- let prev=values.slice(0,period).reduce((a,b)=>a+b,0)/period;
- for(let i=0;i<period-1;i++) result.push(null);
- result.push(prev);
- for(let i=period;i<values.length;i++){
-  prev=values[i]*k+prev*(1-k);
-  result.push(prev);
- }
- return result;
-}
-
-function rsi(values,period=14){
- const out=Array(values.length).fill(null);
- if(values.length<=period) return out;
- let gain=0,loss=0;
- for(let i=1;i<=period;i++){
-  const diff=values[i]-values[i-1];
-  if(diff>0) gain+=diff; else loss-=diff;
- }
- let avgGain=gain/period,avgLoss=loss/period;
- out[period]=avgLoss===0?100:100-(100/(1+avgGain/avgLoss));
- for(let i=period+1;i<values.length;i++){
-  const diff=values[i]-values[i-1];
-  avgGain=(avgGain*(period-1)+Math.max(diff,0))/period;
-  avgLoss=(avgLoss*(period-1)+Math.max(-diff,0))/period;
-  out[i]=avgLoss===0?100:100-(100/(1+avgGain/avgLoss));
- }
- return out;
-}
-
-function macd(values){
- const fast=ema(values,12),slow=ema(values,26);
- const line=values.map((v,i)=>
-  fast[i]===null||slow[i]===null?null:fast[i]-slow[i]
- );
- const valid=line.filter(v=>v!==null);
- const signalValid=ema(valid,9);
- const signal=Array(line.length).fill(null);
- let j=0;
- line.forEach((v,i)=>{
-  if(v!==null) signal[i]=signalValid[j++];
- });
- const hist=line.map((v,i)=>
-  v===null||signal[i]===null?null:v-signal[i]
- );
- return {line,signal,hist};
-}
-
-function atr(data,period=14){
- const tr=[];
- for(let i=0;i<data.length;i++){
-  const prev=i?data[i-1].close:data[i].close;
-  tr.push(Math.max(
-   data[i].high-data[i].low,
-   Math.abs(data[i].high-prev),
-   Math.abs(data[i].low-prev)
-  ));
- }
- const out=Array(data.length).fill(null);
- if(data.length<period) return out;
- let value=tr.slice(0,period).reduce((a,b)=>a+b,0)/period;
- out[period-1]=value;
- for(let i=period;i<tr.length;i++){
-  value=(value*(period-1)+tr[i])/period;
-  out[i]=value;
- }
- return out;
-}
-
-function calculateVwap(data){
- let pv=0,vol=0;
  for(const c of data){
-  const v=Number(c.volume)||0;
-  if(v<=0) continue;
-  pv+=((c.high+c.low+c.close)/3)*v;
-  vol+=v;
- }
- return vol>0?pv/vol:null;
-}
-
-function supertrend(data,period=10,multiplier=3){
- if(data.length<period+2) return null;
- const atrs=atr(data,period);
- let upper=0,lower=0,trend=1,value=null;
- for(let i=0;i<data.length;i++){
-  if(atrs[i]===null) continue;
-  const mid=(data[i].high+data[i].low)/2;
-  const basicUpper=mid+multiplier*atrs[i];
-  const basicLower=mid-multiplier*atrs[i];
-  if(i===period-1){
-   upper=basicUpper;lower=basicLower;
-   continue;
+  const time=Math.floor(c.time/300)*300;
+  if(!map.has(time)){
+   map.set(time,{time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume});
+  }else{
+   const x=map.get(time);
+   x.high=Math.max(x.high,c.high);
+   x.low=Math.min(x.low,c.low);
+   x.close=c.close;
+   x.volume+=c.volume;
   }
-  upper=(basicUpper<upper||data[i-1].close>upper)?basicUpper:upper;
-  lower=(basicLower>lower||data[i-1].close<lower)?basicLower:lower;
-  if(data[i].close>upper) trend=1;
-  else if(data[i].close<lower) trend=-1;
-  value=trend===1?lower:upper;
  }
- return value===null?null:{value,trend};
+
+ return [...map.values()];
 }
 
-function trendFromCandles(data){
- if(data.length<25) return "WAIT";
- const closes=data.map(c=>c.close);
- const e9=ema(closes,9).at(-1);
- const e21=ema(closes,21).at(-1);
- const last=closes.at(-1);
- if(e9>e21&&last>e9) return "BULLISH";
- if(e9<e21&&last<e9) return "BEARISH";
- return "SIDEWAYS";
+function ema(v,p){
+ if(v.length<p)return [];
+ const out=Array(v.length).fill(null);
+ const k=2/(p+1);
+ let x=v.slice(0,p).reduce((a,b)=>a+b,0)/p;
+ out[p-1]=x;
+ for(let i=p;i<v.length;i++){
+  x=v[i]*k+x*(1-k);
+  out[i]=x;
+ }
+ return out;
 }
 
-function analyse(data,trend5){
- if(data.length<35) return null;
+function rsi(v,p=14){
+ const out=Array(v.length).fill(null);
+ if(v.length<=p)return out;
+
+ let g=0,l=0;
+ for(let i=1;i<=p;i++){
+  const d=v[i]-v[i-1];
+  if(d>0)g+=d;else l-=d;
+ }
+
+ let ag=g/p,al=l/p;
+ out[p]=al===0?100:100-100/(1+ag/al);
+
+ for(let i=p+1;i<v.length;i++){
+  const d=v[i]-v[i-1];
+  ag=(ag*(p-1)+Math.max(d,0))/p;
+  al=(al*(p-1)+Math.max(-d,0))/p;
+  out[i]=al===0?100:100-100/(1+ag/al);
+ }
+ return out;
+}
+
+function macd(v){
+ const a=ema(v,12),b=ema(v,26);
+ const line=v.map((_,i)=>a[i]===null||b[i]===null?null:a[i]-b[i]);
+ const valid=line.filter(x=>x!==null);
+ const sig=ema(valid,9);
+ const hist=Array(v.length).fill(null);
+ let j=0;
+ line.forEach((x,i)=>{
+  if(x!==null){
+   if(sig[j]!==null)hist[i]=x-sig[j];
+   j++;
+  }
+ });
+ return hist;
+}
+
+function calculate(data){
+ if(data.length<35)return null;
+
  const closes=data.map(c=>c.close);
  const e9=ema(closes,9);
  const e21=ema(closes,21);
- const rsis=rsi(closes,14);
- const m=macd(closes);
- const atrs=atr(data,14);
- const vwap=calculateVwap(data);
- const st=supertrend(data);
+ const rs=rsi(closes);
+ const mh=macd(closes);
  const i=data.length-1;
  const last=data[i];
- const volume=Number(last.volume)||0;
- const avgVol=data.slice(-21,-1).reduce((s,c)=>s+(Number(c.volume)||0),0)/20;
- const volumeOk=volume>0&&avgVol>0&&volume>=avgVol;
- const r=rsis[i],hist=m.hist[i],a=atrs[i];
 
- if(e9[i]===null||e21[i]===null||r===null||hist===null||a===null) return null;
-
- let buy=0,sell=0,reasons=[];
- if(e9[i]>e21[i]){buy++;reasons.push("EMA bullish");}
- if(e9[i]<e21[i]){sell++;reasons.push("EMA bearish");}
- if(r>50&&r<75){buy++;reasons.push("RSI bullish");}
- if(r<50&&r>25){sell++;reasons.push("RSI bearish");}
- if(hist>0){buy++;reasons.push("MACD positive");}
- if(hist<0){sell++;reasons.push("MACD negative");}
- if(vwap!==null&&last.close>vwap) buy++;
- if(vwap!==null&&last.close<vwap) sell++;
- if(st&&st.trend===1) buy++;
- if(st&&st.trend===-1) sell++;
- if(volumeOk){
-  if(last.close>last.open) buy++;
-  if(last.close<last.open) sell++;
+ let tr=[];
+ for(let j=0;j<data.length;j++){
+  const prev=j?data[j-1].close:data[j].close;
+  tr.push(Math.max(
+   data[j].high-data[j].low,
+   Math.abs(data[j].high-prev),
+   Math.abs(data[j].low-prev)
+  ));
  }
- if(trend5==="BULLISH") buy+=2;
- if(trend5==="BEARISH") sell+=2;
 
- let name="WAIT";
- if(buy>=5&&buy>sell&&trend5==="BULLISH") name=buy>=7?"STRONG BUY":"BUY";
- if(sell>=5&&sell>buy&&trend5==="BEARISH") name=sell>=7?"STRONG SELL":"SELL";
+ const a=tr.slice(-14).reduce((x,y)=>x+y,0)/14;
 
- const score=Math.round(Math.max(buy,sell)/9*100);
- const direction=name.includes("BUY")?1:name.includes("SELL")?-1:0;
- const entry=last.close;
- const sl=direction?entry-direction*a:null;
- const t1=direction?entry+direction*a:null;
- const t2=direction?entry+direction*a*2:null;
+ let pv=0,vol=0;
+ data.forEach(c=>{
+  if(c.volume>0){
+   pv+=((c.high+c.low+c.close)/3)*c.volume;
+   vol+=c.volume;
+  }
+ });
+
+ const vwap=vol?pv/vol:null;
 
  return {
-  name,entry,sl,t1,t2,score,trend5,rsi:r,ema9:e9[i],
-  ema21:e21[i],macd:hist,vwap,atr:a,volume,
-  supertrend:st?st.trend===1?"BULLISH":"BEARISH":"--",
-  reason:name==="WAIT"?"Indicators are not aligned":reasons.join(" · "),
+  price:last.close,
+  ema9:e9[i],
+  ema21:e21[i],
+  rsi:rs[i],
+  macd:mh[i],
+  atr:a,
+  vwap,
+  volume:last.volume,
   candleTime:last.time
  };
 }
 
-async function analyseSelectedMarket(){
- if(selectedMarket!== "NIFTY" && selectedMarket!=="BANKNIFTY" && selectedMarket!=="SENSEX") return;
- try{
-  let one=oneMinuteData;
-  if(timeframe==="ONE_MINUTE") one=candleData;
-  if(!one.length) return;
+function trend(data){
+ if(data.length<25)return "WAIT";
+ const c=data.map(x=>x.close);
+ const a=ema(c,9).at(-1);
+ const b=ema(c,21).at(-1);
+ if(a>b&&c.at(-1)>a)return "BULLISH";
+ if(a<b&&c.at(-1)<a)return "BEARISH";
+ return "SIDEWAYS";
+}
 
-  // Always obtain 5-minute confirmation separately.
-  if(!fiveMinuteData.length){
-   try{
-    const data=await apiGet("/api/candles?market="+selectedMarket+"&interval=FIVE_MINUTE");
-    fiveMinuteData=normaliseCandles(extractCandles(data));
-   }catch(e){}
-  }
+function analyse(data,five){
+ const x=calculate(data);
+ if(!x)return null;
 
-  const trend5=trendFromCandles(fiveMinuteData);
-  const signal=analyse(one,trend5);
-  if(!signal) return;
-  currentSignal=signal;
-  renderSignal(signal);
- }catch(err){
-  console.error("Analysis error:",err);
- }
+ let buy=0,sell=0;
+
+ if(x.ema9>x.ema21)buy++;
+ if(x.ema9<x.ema21)sell++;
+ if(x.rsi>50&&x.rsi<75)buy++;
+ if(x.rsi<50&&x.rsi>25)sell++;
+ if(x.macd>0)buy++;
+ if(x.macd<0)sell++;
+ if(x.vwap!==null&&x.price>x.vwap)buy++;
+ if(x.vwap!==null&&x.price<x.vwap)sell++;
+ if(five==="BULLISH")buy+=2;
+ if(five==="BEARISH")sell+=2;
+
+ let name="WAIT";
+ if(buy>=5&&buy>sell&&five==="BULLISH")name=buy>=7?"STRONG BUY":"BUY";
+ if(sell>=5&&sell>buy&&five==="BEARISH")name=sell>=7?"STRONG SELL":"SELL";
+
+ const direction=name.includes("BUY")?1:name.includes("SELL")?-1:0;
+
+ return {
+  ...x,
+  name,
+  trend:five,
+  score:Math.round(Math.max(buy,sell)/8*100),
+  sl:direction?x.price-direction*x.atr:null,
+  t1:direction?x.price+direction*x.atr:null,
+  t2:direction?x.price+direction*x.atr*2:null,
+  reason:"EMA · RSI · MACD · VWAP · 5M Trend"
+ };
 }
 
 function renderSignal(s){
- setText("signalName",s.name);
- $("signalName").className="signal-name "+(s.name.includes("BUY")?"green":s.name.includes("SELL")?"red":"yellow");
- setText("signalReason",s.reason);
- setText("strength",s.score+"%");
- setText("entry",fmt(s.entry));
- setText("stoploss",fmt(s.sl));
- setText("target1",fmt(s.t1));
- setText("target2",fmt(s.t2));
- setText("trend",s.trend5);
- setText("indPrice",fmt(s.entry));
- setText("ema9",fmt(s.ema9));
- setText("ema21",fmt(s.ema21));
- setText("rsi",fmt(s.rsi));
- setText("macd",fmt(s.macd));
- setText("vwap",fmt(s.vwap));
- setText("supertrend",s.supertrend);
- setText("atr",fmt(s.atr));
- setText("volume",s.volume.toLocaleString("en-IN"));
+ currentSignal=s;
 
- const key=selectedMarket+"-"+s.candleTime+"-"+s.name;
+ text("signalName",s.name);
+ $("signalName").className="signal-name "+
+  (s.name.includes("BUY")?"green":s.name.includes("SELL")?"red":"yellow");
+
+ text("signalReason",s.reason);
+ text("strength",s.score+"%");
+ text("entry",fmt(s.price));
+ text("stoploss",fmt(s.sl));
+ text("target1",fmt(s.t1));
+ text("target2",fmt(s.t2));
+ text("trend",s.trend);
+
+ text("indPrice",fmt(s.price));
+ text("ema9",fmt(s.ema9));
+ text("ema21",fmt(s.ema21));
+ text("rsi",fmt(s.rsi));
+ text("macd",fmt(s.macd));
+ text("vwap",fmt(s.vwap));
+ text("atr",fmt(s.atr));
+ text("volume",Number(s.volume||0).toLocaleString("en-IN"));
+
+ const key=selectedMarket+"_"+s.candleTime+"_"+s.name;
  if(s.name!=="WAIT"&&key!==lastHistoryKey){
   lastHistoryKey=key;
   addHistory(s);
@@ -573,164 +448,269 @@ function renderSignal(s){
 
 function addHistory(s){
  const body=$("history");
- if(body.querySelector("td[colspan]")) body.innerHTML="";
- const row=document.createElement("tr");
- const values=[
+ if(body.querySelector("[colspan]"))body.innerHTML="";
+
+ const tr=document.createElement("tr");
+ [
   new Date(s.candleTime*1000).toLocaleTimeString(),
-  selectedMarket,s.name,fmt(s.entry),s.score+"%"
- ];
- values.forEach(v=>{
+  selectedMarket,s.name,fmt(s.price),s.score+"%"
+ ].forEach(v=>{
   const td=document.createElement("td");
   td.textContent=v;
-  row.appendChild(td);
+  tr.appendChild(td);
  });
- body.prepend(row);
- while(body.children.length>30) body.lastElementChild.remove();
+ body.prepend(tr);
+ while(body.children.length>30)body.lastElementChild.remove();
+}
+
+// Background updates.
+// Only ONE_MINUTE is requested from the API.
+// Five-minute candles are built locally.
+// All three markets are processed sequentially.
+
+async function updateMarket(market){
+ const result=await apiGet(
+  "/api/candles?market="+market+"&interval=ONE_MINUTE"
+ );
+
+ const candles=parseCandles(result.candles||[]);
+ if(candles.length){
+  dataStore[market]={
+   one:candles,
+   five:aggregateFive(candles)
+  };
+ }
+
+ return true;
+}
+
+let backgroundRunning=false;
+
+async function backgroundUpdate(){
+ if(backgroundRunning)return;
+ backgroundRunning=true;
+
+ try{
+  for(const market of MARKETS){
+   if(Date.now()<document.hidden?false:false){}
+   try{
+    await updateMarket(market);
+   }catch(error){
+    console.error(market,error.message);
+    if(market===selectedMarket){
+     $("chartError").textContent=error.message;
+    }
+   }
+
+   renderSelectedMarket();
+
+   if(Date.now()<0)break;
+  }
+ }finally{
+  backgroundRunning=false;
+ }
+}
+
+function renderSelectedMarket(){
+ const store=dataStore[selectedMarket];
+ if(!store)return;
+
+ const data=timeframe===1?store.one:store.five;
+
+ if(!data.length)return;
+
+ series.setData(data.map(c=>({
+  time:c.time,
+  open:c.open,
+  high:c.high,
+  low:c.low,
+  close:c.close
+ })));
+
+ text("chartTitle",selectedMarket+" · "+timeframe+" Minute");
+ text("signalMarket",selectedMarket);
+
+ const fiveTrend=trend(store.five);
+ const signal=analyse(store.one,fiveTrend);
+
+ if(signal)renderSignal(signal);
+}
+
+function loadSelected(){
+ if(!dataStore[selectedMarket]){
+  backgroundUpdate();
+ }else{
+  renderSelectedMarket();
+ }
+}
+
+function selectMarket(m){
+ selectedMarket=m;
+
+ document.querySelectorAll(".market").forEach(x=>x.classList.remove("active"));
+ $("card-"+m).classList.add("active");
+
+ text("signalMarket",m);
+ $("chartError").textContent="";
+ lastHistoryKey="";
+ renderSelectedMarket();
+}
+
+function setTimeframe(n){
+ timeframe=n;
+ $("tf1").classList.toggle("active",n===1);
+ $("tf5").classList.toggle("active",n===5);
+ renderSelectedMarket();
 }
 
 async function refreshQuotes(){
  try{
-  const data=await apiGet("/api/markets");
-  const markets=data.markets||data.data||data;
+  const d=await apiGet("/api/markets");
   MARKETS.forEach(m=>{
-   const item=Array.isArray(markets)?markets.find(x=>x.symbol===m||x.market===m):markets[m];
-   if(!item) return;
-   const price=Number(item.ltp??item.price??item.lastPrice);
-   if(Number.isFinite(price)) setText("price-"+m,fmt(price));
-   const change=Number(item.changePercent??item.percentChange??item.change);
-   if(Number.isFinite(change)){
-    setText("change-"+m,(change>0?"+":"")+fmt(change)+"%");
-    $("change-"+m).className="change "+(change>=0?"green":"red");
+   const q=d.markets?.[m];
+   if(!q)return;
+
+   if(q.ltp!==null){
+    text("price-"+m,fmt(q.ltp));
+   }
+
+   if(q.percentChange!==null){
+    const value=Number(q.percentChange);
+    text("change-"+m,(value>0?"+":"")+fmt(value)+"%");
+    $("change-"+m).className="change "+(value>=0?"green":"red");
    }
   });
- }catch(e){
-  console.warn("Market quote refresh:",e.message);
- }
+ }catch(e){}
 }
 
 async function checkBackend(){
  try{
   const s=await apiGet("/api/status");
-  setText("apiStatus","ONLINE");
-  setText("angelStatus",s.angelOne||"UNKNOWN");
-  setText("wsStatus",s.websocket||"UNKNOWN");
-  const connected=String(s.angelOne||"").toUpperCase().includes("CONNECTED");
-  $("connection").textContent=connected?"CONNECTED":"API ONLINE";
+
+  text("apiStatus","ONLINE");
+  text("angelStatus",s.angelOne);
+  text("wsStatus",s.websocket);
+
+  const connected=s.angelOne==="CONNECTED";
+
+  $("connection").textContent=connected?"CONNECTED":"DISCONNECTED";
   $("connection").className="status "+(connected?"online":"");
-  $("backendError").textContent=s.lastError||"";
+
+  text("backendError",
+   s.historicalAPI?.cooldownActive
+    ?"Historical API cooldown · "+s.historicalAPI.retryAfter+" seconds"
+    :(s.lastError||"")
+  );
+
  }catch(e){
-  setText("apiStatus","OFFLINE");
-  $("connection").textContent="BACKEND OFFLINE";
-  $("connection").className="status";
-  $("backendError").textContent=e.message;
+  text("apiStatus","OFFLINE");
+  text("backendError",e.message);
  }
 }
 
 async function reconnectBackend(){
  try{
-  await fetch(API+"/api/reconnect",{method:"POST"});
-  setText("backendError","Reconnect request sent.");
-  setTimeout(checkBackend,2500);
+  text("backendError","Reconnect requested...");
+  await fetch("/api/reconnect",{method:"POST"});
+  setTimeout(checkBackend,3000);
  }catch(e){
-  setText("backendError",e.message);
+  text("backendError",e.message);
  }
 }
 
-function connectLiveStream(){
- if(eventSource) eventSource.close();
- try{
-  eventSource=new EventSource(API+"/api/live-stream");
-  eventSource.onopen=()=>console.log("Live stream connected");
-  eventSource.onmessage=event=>{
-   try{
-    const d=JSON.parse(event.data);
-    handleLiveData(d);
-   }catch(e){}
-  };
-  eventSource.onerror=()=>console.log("Live stream reconnecting...");
- }catch(e){
-  console.warn(e);
- }
+function connectLive(){
+ if(eventSource)eventSource.close();
+
+ eventSource=new EventSource("/api/live-stream");
+
+ eventSource.addEventListener("market",event=>{
+  try{
+   const d=JSON.parse(event.data);
+   const m=d.market;
+   const q=d.quote;
+
+   if(MARKETS.includes(m)&&q){
+    if(q.ltp!==null)text("price-"+m,fmt(q.ltp));
+
+    if(q.percentChange!==null){
+     const v=Number(q.percentChange);
+     text("change-"+m,(v>0?"+":"")+fmt(v)+"%");
+     $("change-"+m).className="change "+(v>=0?"green":"red");
+    }
+   }
+  }catch(e){}
+ });
 }
 
-function handleLiveData(d){
- if(!d) return;
- const market=d.market||d.symbol||d.name;
- const price=Number(d.ltp??d.price??d.lastPrice??d.close);
- if(market&&Number.isFinite(price)){
-  const m=String(market).toUpperCase();
-  const key=MARKETS.find(x=>m.includes(x));
-  if(key) setText("price-"+key,fmt(price));
- }
- // Do not add individual ticks as historical candles.
-}
-
-function updatePaperDisplay(){
- setText("balance",fmt(paper.balance));
- setText("position",paper.position?paper.position.side+" @ "+fmt(paper.position.entry):"NONE");
- setText("pnl",fmt(paper.realised));
+function updatePaper(){
+ text("balance",fmt(paper.balance));
+ text("position",paper.position?
+  paper.position.side+" @ "+fmt(paper.position.entry):"NONE");
+ text("pnl",fmt(paper.realised));
 }
 
 function paperTrade(side){
- if(!currentSignal||!Number.isFinite(currentSignal.entry)){
-  setText("paperMessage","Wait for market data before paper trading.");
+ if(!currentSignal){
+  text("paperMessage","Market data unavailable.");
   return;
  }
  if(paper.position){
-  setText("paperMessage","Close existing position first.");
+  text("paperMessage","Close existing position first.");
   return;
  }
- const entry=currentSignal.entry;
- paper.position={side,entry,market:selectedMarket};
- setText("paperMessage","Paper "+side+" opened at "+fmt(entry)+" · "+selectedMarket);
- updatePaperDisplay();
+
+ paper.position={
+  side,
+  entry:currentSignal.price,
+  market:selectedMarket
+ };
+
+ text("paperMessage","Paper "+side+" opened · "+selectedMarket);
+ updatePaper();
 }
 
-function closePaperTrade(){
+function closeTrade(){
  if(!paper.position){
-  setText("paperMessage","No open paper position.");
+  text("paperMessage","No open position.");
   return;
  }
- const market=paper.position.market;
- if(market!==selectedMarket){
-  setText("paperMessage","Select "+market+" to close its position.");
+
+ if(paper.position.market!==selectedMarket){
+  text("paperMessage","Select "+paper.position.market+" first.");
   return;
  }
- const price=currentSignal?.entry;
- if(!Number.isFinite(price)){
-  setText("paperMessage","Current price unavailable.");
-  return;
- }
+
+ if(!currentSignal)return;
+
  const p=paper.position;
- const profit=(p.side==="BUY"?price-p.entry:p.entry-price);
+ const profit=p.side==="BUY"
+  ?currentSignal.price-p.entry
+  :p.entry-currentSignal.price;
+
  paper.realised+=profit;
  paper.balance+=profit;
  paper.position=null;
- setText("paperMessage","Paper position closed. P/L: "+fmt(profit));
- updatePaperDisplay();
-}
 
-async function refreshAll(){
- await checkBackend();
- await refreshQuotes();
- if(Date.now()-lastAnalysisAt>55000){
-  lastAnalysisAt=Date.now();
-  loadCandles();
- }
+ text("paperMessage","Closed · P/L "+fmt(profit));
+ updatePaper();
 }
 
 initChart();
+connectLive();
 checkBackend();
 refreshQuotes();
-loadCandles();
-connectLiveStream();
-updatePaperDisplay();
+updatePaper();
 
-setInterval(checkBackend,15000);
-setInterval(refreshQuotes,10000);
+// Initial background loading is staggered by the server queue.
+backgroundUpdate();
+
 setInterval(()=>{
- if(!requestBusy) loadCandles();
-},60000);
+ if(!document.hidden)backgroundUpdate();
+},180000);
+
+setInterval(refreshQuotes,10000);
+setInterval(checkBackend,15000);
+
 </script>
 </body>
 </html>
