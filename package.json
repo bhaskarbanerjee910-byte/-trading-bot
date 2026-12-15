@@ -1,7 +1,8 @@
+
 {
   "name": "trading-bot-pro",
   "version": "5.0.0",
-  "description": "AI Trading Bot Pro V5",
+  "description": "AI Trading Bot Pro V5 - Angel One Live Data",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -10,6 +11,8 @@
     "express": "^4.21.2",
     "dotenv": "^16.4.7",
     "axios": "^1.7.9",
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "smartapi-javascript": "^1.0.27",
+    "otplib": "^12.0.1"
   }
 }
