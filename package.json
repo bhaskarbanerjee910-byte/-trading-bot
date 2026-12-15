@@ -1,16 +1,18 @@
-
 {
-  "name": "ai-trading-bot-pro-v4",
-  "version": "4.0.0",
-  "description": "AI Trading Bot Pro V4 - paper trading dashboard",
+  "name": "ai-trading-bot-pro",
+  "version": "9.0.0",
+  "description": "AI Trading Bot Pro V9 - paper trading only",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "otplib": "^12.0.1",
-    "smartapi-javascript": "^1.0.27"
+    "smartapi-javascript": "^1.0.26"
   }
 }
