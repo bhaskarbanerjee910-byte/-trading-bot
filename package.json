@@ -1,7 +1,8 @@
+
 {
-  "name": "ai-trading-bot-pro",
-  "version": "9.0.0",
-  "description": "AI Trading Bot Pro V9 - paper trading only",
+  "name": "aaradhya-market-monitor",
+  "version": "1.0.0",
+  "description": "Educational market monitor using sample data",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -10,9 +11,6 @@
     "node": ">=18"
   },
   "dependencies": {
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "otplib": "^12.0.1",
-    "smartapi-javascript": "^1.0.26"
+    "express": "^4.21.2"
   }
 }
