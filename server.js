@@ -30,7 +30,7 @@ const MARKETS = {
   }
 };
 
-const ALLOWED_INTERVALS = new Set([
+const ALLOWED_INTERVALS = [
   "ONE_MINUTE",
   "THREE_MINUTE",
   "FIVE_MINUTE",
@@ -39,7 +39,7 @@ const ALLOWED_INTERVALS = new Set([
   "THIRTY_MINUTE",
   "ONE_HOUR",
   "ONE_DAY"
-]);
+];
 
 let smartApi = null;
 let angelStatus = "NOT_CONNECTED";
@@ -51,14 +51,16 @@ let lastLoginAttempt = 0;
 function getEnv(...names) {
   for (const name of names) {
     const value = process.env[name];
+
     if (value && String(value).trim()) {
       return String(value).trim();
     }
   }
+
   return "";
 }
 
-// Always format date in Indian Standard Time.
+// Indian Standard Time formatter
 function formatIST(date) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
@@ -71,6 +73,7 @@ function formatIST(date) {
   }).formatToParts(date);
 
   const p = {};
+
   for (const item of parts) {
     p[item.type] = item.value;
   }
@@ -78,10 +81,25 @@ function formatIST(date) {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
+function getAngelError(response) {
+  return {
+    status: response?.status ?? null,
+    message: response?.message || "Unknown Angel One error",
+    errorcode:
+      response?.errorcode ||
+      response?.errorCode ||
+      null
+  };
+}
+
+// Angel One login
 async function connectAngelOne(force = false) {
   if (loginInProgress) return;
 
-  if (!force && Date.now() - lastLoginAttempt < 60000) {
+  if (
+    !force &&
+    Date.now() - lastLoginAttempt < 60000
+  ) {
     return;
   }
 
@@ -89,17 +107,25 @@ async function connectAngelOne(force = false) {
   lastLoginAttempt = Date.now();
 
   const apiKey = getEnv("ANGEL_API_KEY");
+
   const clientCode = getEnv(
     "ANGEL_CLIENT_ID",
     "ANGEL_CLIENT_CODE"
   );
+
   const password = getEnv(
     "ANGEL_PASSWORD",
     "ANGEL_PIN"
   );
+
   const totpSecret = getEnv("ANGEL_TOTP_SECRET");
 
-  if (!apiKey || !clientCode || !password || !totpSecret) {
+  if (
+    !apiKey ||
+    !clientCode ||
+    !password ||
+    !totpSecret
+  ) {
     angelStatus = "MISSING_CREDENTIALS";
     lastError = "Missing Angel One environment variables.";
     loginInProgress = false;
@@ -114,7 +140,8 @@ async function connectAngelOne(force = false) {
     );
 
     const api = new SmartAPI({
-      api_key: apiKey
+      api_key: apiKey,
+      client_code: clientCode
     });
 
     const session = await api.generateSession(
@@ -126,11 +153,11 @@ async function connectAngelOne(force = false) {
     if (
       !session ||
       session.status !== true ||
-      !session.data ||
-      !session.data.jwtToken
+      !session.data?.jwtToken
     ) {
+      const info = getAngelError(session);
       throw new Error(
-        session?.message || "Angel One authentication failed."
+        `${info.message} (${info.errorcode || "NO_CODE"})`
       );
     }
 
@@ -147,7 +174,7 @@ async function connectAngelOne(force = false) {
   } catch (error) {
     smartApi = null;
     angelStatus = "AUTHENTICATION_FAILED";
-    lastError = error.message || "Login failed.";
+    lastError = error.message || "Angel One login failed.";
 
     console.error("Angel login error:", lastError);
 
@@ -160,17 +187,19 @@ function requireConnection(res) {
   if (!smartApi || angelStatus !== "CONNECTED") {
     res.status(503).json({
       success: false,
-      error: lastError || "Angel One not connected.",
+      error: lastError || "Angel One is not connected.",
       angelOne: angelStatus
     });
+
     return false;
   }
 
   return true;
 }
 
+// Market quote API
 async function getQuotes() {
-  const result = await smartApi.getMarketData("FULL", {
+  const exchangeTokens = {
     NSE: [
       MARKETS.NIFTY.token,
       MARKETS.BANKNIFTY.token
@@ -178,49 +207,62 @@ async function getQuotes() {
     BSE: [
       MARKETS.SENSEX.token
     ]
+  };
+
+  // Correct JavaScript SDK method
+  const result = await smartApi.marketData({
+    mode: "FULL",
+    exchangeTokens
   });
 
   if (!result || result.status !== true) {
+    const info = getAngelError(result);
+
     throw new Error(
-      result?.message || "Angel One quote request failed."
+      `Market API: ${info.message}; code: ${info.errorcode || "UNKNOWN"}`
     );
   }
 
-  const fetched =
-    result.data && Array.isArray(result.data.fetched)
-      ? result.data.fetched
-      : [];
+  const fetched = Array.isArray(result.data?.fetched)
+    ? result.data.fetched
+    : [];
 
   const output = {};
 
   for (const [key, market] of Object.entries(MARKETS)) {
     const quote = fetched.find(
-      item => String(item.symbolToken) === market.token
+      item =>
+        String(item.symbolToken) === market.token
     );
 
-    output[key] = quote
-      ? {
-          name: market.name,
-          exchange: market.exchange,
-          token: market.token,
-          ltp: Number(quote.ltp),
-          close: Number(quote.close),
-          netChange: Number(quote.netChange),
-          percentChange: Number(quote.percentChange),
-          source: "ANGEL_ONE"
-        }
-      : {
-          name: market.name,
-          exchange: market.exchange,
-          token: market.token,
-          ltp: null,
-          error: "Quote not returned."
-        };
+    if (!quote) {
+      output[key] = {
+        name: market.name,
+        exchange: market.exchange,
+        token: market.token,
+        ltp: null,
+        error: "Quote not returned by Angel One."
+      };
+
+      continue;
+    }
+
+    output[key] = {
+      name: market.name,
+      exchange: market.exchange,
+      token: market.token,
+      ltp: Number(quote.ltp),
+      close: Number(quote.close),
+      netChange: Number(quote.netChange),
+      percentChange: Number(quote.percentChange),
+      source: "ANGEL_ONE"
+    };
   }
 
   return output;
 }
 
+// Status
 app.get("/api/status", (req, res) => {
   res.json({
     status: "online",
@@ -238,6 +280,7 @@ app.get("/api/status", (req, res) => {
         getEnv("ANGEL_PASSWORD", "ANGEL_PIN") &&
         getEnv("ANGEL_TOTP_SECRET")
       ),
+
       forexConfigured: Boolean(
         getEnv("TWELVE_DATA_API_KEY")
       )
@@ -247,6 +290,7 @@ app.get("/api/status", (req, res) => {
   });
 });
 
+// Health
 app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
@@ -254,6 +298,7 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// Markets list
 app.get("/api/markets", (req, res) => {
   res.json({
     success: true,
@@ -261,6 +306,7 @@ app.get("/api/markets", (req, res) => {
   });
 });
 
+// Reconnect
 app.post("/api/reconnect", async (req, res) => {
   await connectAngelOne(true);
 
@@ -271,6 +317,7 @@ app.post("/api/reconnect", async (req, res) => {
   });
 });
 
+// Market data
 app.get("/api/market-data", async (req, res) => {
   if (!requireConnection(res)) return;
 
@@ -284,18 +331,16 @@ app.get("/api/market-data", async (req, res) => {
     });
 
   } catch (error) {
-    lastError = error.message || "Quote request failed";
-
-    console.error("Market quote error:", error);
+    console.error("Market data error:", error);
 
     res.status(502).json({
       success: false,
-      error: lastError
+      error: error.message
     });
   }
 });
 
-// Historical candle API
+// Historical candles
 app.get("/api/candles", async (req, res) => {
   if (!requireConnection(res)) return;
 
@@ -314,10 +359,10 @@ app.get("/api/candles", async (req, res) => {
     });
   }
 
-  if (!ALLOWED_INTERVALS.has(interval)) {
+  if (!ALLOWED_INTERVALS.includes(interval)) {
     return res.status(400).json({
       success: false,
-      error: "Unsupported interval."
+      error: "Invalid candle interval."
     });
   }
 
@@ -326,14 +371,15 @@ app.get("/api/candles", async (req, res) => {
   try {
     const now = new Date();
 
-    const daysBack =
-      interval === "ONE_MINUTE" ? 2 :
-      interval === "THREE_MINUTE" ? 5 :
-      interval === "FIVE_MINUTE" ? 5 :
-      interval === "ONE_DAY" ? 180 : 10;
+    let daysBack = 5;
+
+    if (interval === "ONE_MINUTE") daysBack = 2;
+    if (interval === "ONE_DAY") daysBack = 180;
+    if (interval === "ONE_HOUR") daysBack = 30;
 
     const from = new Date(
-      now.getTime() - daysBack * 24 * 60 * 60 * 1000
+      now.getTime() -
+      daysBack * 24 * 60 * 60 * 1000
     );
 
     const params = {
@@ -344,54 +390,31 @@ app.get("/api/candles", async (req, res) => {
       todate: formatIST(now)
     };
 
-    console.log("Candle request:", {
-      market,
-      ...params
-    });
+    console.log("Candle request:", market, params);
 
     const response = await smartApi.getCandleData(params);
 
     if (!response || response.status !== true) {
-      const message =
-        response?.message || "Unknown Angel One candle error";
+      const info = getAngelError(response);
 
-      const errorCode =
-        response?.errorcode || "NO_ERROR_CODE";
-
-      console.error("Angel One candle failure:", {
+      console.error("Angel Candle API error:", {
         market,
-        errorCode,
-        message,
-        params
+        ...info
       });
 
       return res.status(502).json({
         success: false,
         market,
-        error: message,
-        errorcode: errorCode,
-        angelResponse: {
-          status: response?.status ?? false,
-          message,
-          errorcode: errorCode
-        },
-        request: {
-          exchange: params.exchange,
-          symboltoken: params.symboltoken,
-          interval: params.interval,
-          fromdate: params.fromdate,
-          todate: params.todate
-        }
+        error: info.message,
+        errorcode: info.errorcode,
+        angelResponse: info,
+        request: params
       });
     }
 
     const candles = Array.isArray(response.data)
       ? response.data
       : [];
-
-    console.log(
-      `${market}: ${candles.length} candles received`
-    );
 
     res.json({
       success: true,
@@ -405,23 +428,25 @@ app.get("/api/candles", async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Candle API exception:", error);
+    console.error("Candle request exception:", error);
 
     res.status(502).json({
       success: false,
       market,
-      error: error.message || "Unable to fetch candle data.",
+      error: error.message || "Candle request failed.",
       details: error.response?.data || null
     });
   }
 });
 
+// Frontend
 app.get("*", (req, res) => {
   res.sendFile(
     path.join(__dirname, "public", "index.html")
   );
 });
 
+// Start server
 app.listen(PORT, () => {
   console.log(
     `AI Trading Bot Pro V5 running on port ${PORT}`
