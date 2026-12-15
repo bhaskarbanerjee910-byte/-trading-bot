@@ -1,18 +1,16 @@
 
 {
-  "name": "trading-bot-pro",
-  "version": "5.0.0",
-  "description": "AI Trading Bot Pro V5 - Angel One Live Data",
+  "name": "ai-trading-bot-pro-v4",
+  "version": "4.0.0",
+  "description": "AI Trading Bot Pro V4 - paper trading dashboard",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.21.2",
     "dotenv": "^16.4.7",
-    "axios": "^1.7.9",
-    "ws": "^8.18.0",
-    "smartapi-javascript": "^1.0.27",
-    "otplib": "^12.0.1"
+    "express": "^4.21.2",
+    "otplib": "^12.0.1",
+    "smartapi-javascript": "^1.0.27"
   }
 }
