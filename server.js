@@ -7,7 +7,6 @@ const { SmartAPI, WebSocketV2 } = require("smartapi-javascript");
 const { authenticator } = require("otplib");
 
 const app = express();
-
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -45,6 +44,11 @@ const ALLOWED_INTERVALS = [
   "ONE_DAY"
 ];
 
+// Historical API protection
+const CANDLE_CACHE_TTL = 60 * 1000;
+const HISTORICAL_MIN_GAP = 60 * 1000;
+const HISTORICAL_403_COOLDOWN = 5 * 60 * 1000;
+
 let smartApi = null;
 let webSocket = null;
 
@@ -58,6 +62,13 @@ let wsConnecting = false;
 let reconnectTimer = null;
 let lastLoginAttempt = 0;
 let socketGeneration = 0;
+
+let lastHistoricalRequestAt = 0;
+let historicalBlockedUntil = 0;
+let historicalQueue = Promise.resolve();
+
+const candleCache = new Map();
+const candleInflight = new Map();
 
 const sseClients = new Set();
 const quoteCache = {};
@@ -76,6 +87,7 @@ for (const [key, market] of Object.entries(MARKETS)) {
   };
 }
 
+// Environment variables
 function getEnv(...names) {
   for (const name of names) {
     const value = process.env[name];
@@ -88,6 +100,7 @@ function getEnv(...names) {
   return "";
 }
 
+// IST date formatting
 function formatIST(date) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
@@ -108,13 +121,28 @@ function formatIST(date) {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 function getAngelError(response) {
   return {
-    status: response?.status ?? null,
-    message: response?.message || "Unknown Angel One error",
+    status:
+      response?.statusCode ??
+      response?.status ??
+      response?.response?.status ??
+      null,
+
+    message:
+      response?.message ||
+      response?.error ||
+      response?.response?.data?.message ||
+      "Unknown Angel One error",
+
     errorcode:
       response?.errorcode ||
       response?.errorCode ||
+      response?.response?.data?.errorcode ||
       null
   };
 }
@@ -126,6 +154,7 @@ function normalizeToken(token) {
     .trim();
 }
 
+// SSE
 function sendSSE(event, data) {
   const message =
     `event: ${event}\n` +
@@ -140,6 +169,7 @@ function sendSSE(event, data) {
   }
 }
 
+// WebSocket market updates
 function updateQuoteFromTick(tick) {
   if (!tick || typeof tick !== "object") return;
 
@@ -208,10 +238,10 @@ function scheduleReconnect() {
     if (angelStatus !== "CONNECTED") {
       await connectAngelOne(true);
     }
-  }, 10000);
+  }, 15000);
 }
 
-// Subscribe all three markets
+// Subscribe all markets
 function subscribeAllMarkets(socket) {
   const subscriptions = [
     {
@@ -247,6 +277,7 @@ function subscribeAllMarkets(socket) {
   }
 }
 
+// WebSocket connection
 async function connectWebSocket(sessionData) {
   if (wsConnecting) return;
 
@@ -295,20 +326,16 @@ async function connectWebSocket(sessionData) {
 
     webSocket = socket;
 
-    socket.on("tick", (tick) => {
+    socket.on("tick", tick => {
       if (generation !== socketGeneration) return;
 
       try {
         updateQuoteFromTick(tick);
       } catch (error) {
-        console.error(
-          "Tick processing error:",
-          error.message
-        );
+        console.error("Tick error:", error.message);
       }
     });
 
-    // SDK custom error handling
     if (typeof socket.customError === "function") {
       socket.customError();
     }
@@ -322,11 +349,7 @@ async function connectWebSocket(sessionData) {
         socket.connect(),
         new Promise((_, reject) => {
           timeout = setTimeout(() => {
-            reject(
-              new Error(
-                "WebSocket connection timeout after 15 seconds."
-              )
-            );
+            reject(new Error("WebSocket connection timeout."));
           }, 15000);
         })
       ]);
@@ -342,8 +365,6 @@ async function connectWebSocket(sessionData) {
       return;
     }
 
-    console.log("WebSocket handshake successful.");
-
     subscribeAllMarkets(socket);
 
     wsStatus = "CONNECTED";
@@ -354,7 +375,7 @@ async function connectWebSocket(sessionData) {
       websocket: wsStatus
     });
 
-    console.log("Angel One WebSocket connected.");
+    console.log("WebSocket connected.");
 
   } catch (error) {
     wsStatus = "ERROR";
@@ -369,13 +390,9 @@ async function connectWebSocket(sessionData) {
       } catch (_) {}
     }
 
-    lastError =
-      error.message || "WebSocket connection failed.";
+    lastError = error.message || "WebSocket failed.";
 
-    console.error(
-      "WebSocket connection failed:",
-      lastError
-    );
+    console.error("WebSocket error:", lastError);
 
     throw error;
 
@@ -384,13 +401,11 @@ async function connectWebSocket(sessionData) {
   }
 }
 
+// Angel One login
 async function connectAngelOne(force = false) {
   if (loginInProgress || wsConnecting) return;
 
-  if (
-    !force &&
-    Date.now() - lastLoginAttempt < 60000
-  ) {
+  if (!force && Date.now() - lastLoginAttempt < 60000) {
     return;
   }
 
@@ -481,8 +496,7 @@ async function connectAngelOne(force = false) {
     angelStatus = "CONNECTION_FAILED";
     wsStatus = "ERROR";
 
-    lastError =
-      error.message || "Angel One connection failed.";
+    lastError = error.message || "Angel One connection failed.";
 
     console.error("Angel One error:", lastError);
 
@@ -516,6 +530,41 @@ function requireConnection(res) {
   return true;
 }
 
+// Historical API request queue
+function requestHistorical(params) {
+  const task = historicalQueue.then(async () => {
+    const wait = Math.max(
+      0,
+      HISTORICAL_MIN_GAP -
+      (Date.now() - lastHistoricalRequestAt)
+    );
+
+    if (wait > 0) {
+      console.log(
+        "Historical API pacing. Waiting:",
+        Math.ceil(wait / 1000),
+        "seconds"
+      );
+
+      await sleep(wait);
+    }
+
+    if (Date.now() < historicalBlockedUntil) {
+      throw new Error(
+        "Historical API temporarily paused after HTTP 403. Please wait before retrying."
+      );
+    }
+
+    lastHistoricalRequestAt = Date.now();
+
+    return await smartApi.getCandleData(params);
+  });
+
+  historicalQueue = task.catch(() => {});
+
+  return task;
+}
+
 // STATUS
 app.get("/api/status", (req, res) => {
   res.json({
@@ -527,6 +576,13 @@ app.get("/api/status", (req, res) => {
     lastError,
     sessionExpiresAt,
     markets: Object.keys(MARKETS),
+
+    historicalAPI: {
+      cacheEnabled: true,
+      cacheTTLSeconds: CANDLE_CACHE_TTL / 1000,
+      minimumRequestGapSeconds: HISTORICAL_MIN_GAP / 1000,
+      cooldownActive: Date.now() < historicalBlockedUntil
+    },
 
     dataProviders: {
       angelOneConfigured: Boolean(
@@ -558,17 +614,14 @@ app.get("/api/health", (req, res) => {
 app.get("/api/markets", (req, res) => {
   res.json({
     success: true,
-    markets: MARKETS
+    markets: quoteCache,
+    instruments: MARKETS
   });
 });
 
 // LIVE STREAM
 app.get("/api/live-stream", (req, res) => {
-  res.setHeader(
-    "Content-Type",
-    "text/event-stream"
-  );
-
+  res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
   res.setHeader("X-Accel-Buffering", "no");
@@ -664,70 +717,200 @@ app.get("/api/candles", async (req, res) => {
     });
   }
 
-  const selected = MARKETS[market];
+  const cacheKey = `${market}_${interval}`;
+  const cached = candleCache.get(cacheKey);
+  const nowMs = Date.now();
 
-  try {
-    const now = new Date();
+  // Return fresh cache
+  if (
+    cached &&
+    nowMs - cached.savedAt < CANDLE_CACHE_TTL
+  ) {
+    return res.json({
+      ...cached.response,
+      cached: true
+    });
+  }
 
-    let daysBack = 5;
+  // Prevent duplicate simultaneous calls
+  if (candleInflight.has(cacheKey)) {
+    try {
+      const result = await candleInflight.get(cacheKey);
 
-    if (interval === "ONE_MINUTE") daysBack = 2;
-    if (interval === "ONE_DAY") daysBack = 180;
-    if (interval === "ONE_HOUR") daysBack = 30;
-
-    const from = new Date(
-      now.getTime() -
-      daysBack * 24 * 60 * 60 * 1000
-    );
-
-    const params = {
-      exchange: selected.exchange,
-      symboltoken: selected.token,
-      interval,
-      fromdate: formatIST(from),
-      todate: formatIST(now)
-    };
-
-    const response = await smartApi.getCandleData(params);
-
-    if (!response || response.status !== true) {
-      const info = getAngelError(response);
+      return res.json({
+        ...result,
+        cached: true
+      });
+    } catch (error) {
+      if (cached) {
+        return res.json({
+          ...cached.response,
+          cached: true,
+          stale: true,
+          warning: error.message
+        });
+      }
 
       return res.status(502).json({
         success: false,
         market,
-        error: info.message,
-        errorcode: info.errorcode,
-        angelResponse: info,
-        request: params
+        error: error.message
+      });
+    }
+  }
+
+  // Respect the global 403 cooldown
+  if (Date.now() < historicalBlockedUntil) {
+    if (cached) {
+      return res.json({
+        ...cached.response,
+        cached: true,
+        stale: true,
+        warning: "Historical API cooldown active."
       });
     }
 
-    const candles = Array.isArray(response.data)
-      ? response.data
-      : [];
-
-    res.json({
-      success: true,
-      market,
-      name: selected.name,
-      exchange: selected.exchange,
-      interval,
-      count: candles.length,
-      candles,
-      updatedAt: new Date().toISOString()
-    });
-
-  } catch (error) {
-    console.error(
-      "Candle request error:",
-      error.message
-    );
-
-    res.status(502).json({
+    return res.status(503).json({
       success: false,
       market,
-      error: error.message || "Candle request failed."
+      error: "Historical API is temporarily paused after a 403 response.",
+      retryAfter: Math.ceil(
+        (historicalBlockedUntil - Date.now()) / 1000
+      )
+    });
+  }
+
+  const selected = MARKETS[market];
+
+  const daysBack =
+    interval === "ONE_DAY" ? 180 :
+    interval === "ONE_HOUR" ? 30 :
+    interval === "ONE_MINUTE" ? 2 : 5;
+
+  const now = new Date();
+
+  const from = new Date(
+    now.getTime() -
+    daysBack * 24 * 60 * 60 * 1000
+  );
+
+  const params = {
+    exchange: selected.exchange,
+    symboltoken: selected.token,
+    interval,
+    fromdate: formatIST(from),
+    todate: formatIST(now)
+  };
+
+  const requestPromise = (async () => {
+    try {
+      console.log(
+        "Historical candle request:",
+        market,
+        interval
+      );
+
+      const response = await requestHistorical(params);
+
+      if (!response || response.status !== true) {
+        const info = getAngelError(response);
+
+        const statusCode = Number(info.status);
+
+        if (statusCode === 403) {
+          historicalBlockedUntil =
+            Date.now() + HISTORICAL_403_COOLDOWN;
+        }
+
+        const error = new Error(info.message);
+        error.statusCode = statusCode;
+        error.errorcode = info.errorcode;
+
+        throw error;
+      }
+
+      const candles = Array.isArray(response.data)
+        ? response.data
+        : [];
+
+      const result = {
+        success: true,
+        market,
+        name: selected.name,
+        exchange: selected.exchange,
+        interval,
+        count: candles.length,
+        candles,
+        cached: false,
+        updatedAt: new Date().toISOString()
+      };
+
+      candleCache.set(cacheKey, {
+        response: result,
+        savedAt: Date.now()
+      });
+
+      return result;
+
+    } catch (error) {
+      console.error(
+        "Historical API error:",
+        market,
+        interval,
+        error.statusCode || "",
+        error.message
+      );
+
+      if (
+        Number(error.statusCode) === 403 ||
+        /403|forbidden|exceeding access rate/i.test(error.message)
+      ) {
+        historicalBlockedUntil =
+          Date.now() + HISTORICAL_403_COOLDOWN;
+      }
+
+      // Serve older cached data if available
+      if (cached) {
+        return {
+          ...cached.response,
+          cached: true,
+          stale: true,
+          warning: error.message
+        };
+      }
+
+      throw error;
+    } finally {
+      candleInflight.delete(cacheKey);
+    }
+  })();
+
+  candleInflight.set(cacheKey, requestPromise);
+
+  try {
+    const result = await requestPromise;
+
+    if (result.success) {
+      return res.json(result);
+    }
+
+    return res.status(502).json(result);
+
+  } catch (error) {
+    return res.status(
+      Number(error.statusCode) === 403 ? 403 : 502
+    ).json({
+      success: false,
+      market,
+      interval,
+      error: error.message || "Candle request failed.",
+      errorcode: error.errorcode || null,
+      retryAfter: Math.max(
+        0,
+        Math.ceil(
+          (historicalBlockedUntil - Date.now()) / 1000
+        )
+      )
     });
   }
 });
