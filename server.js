@@ -106,11 +106,9 @@ function normalizePrice(value) {
     return null;
   }
 
-  // Angel One index prices are in paise.
   return n > 100000 ? n / 100 : n;
 }
 
-// FIXED TOKEN DECODER
 function extractToken(data) {
   if (!data || typeof data !== "object") return "";
 
@@ -580,7 +578,6 @@ async function connectMarketSocket(credentials) {
 
         if (price !== null) {
           console.log(`[LIVE PRICE] ${market}: ${price}`);
-
           updateLivePrice(market, price);
         } else {
           console.log("[PRICE NOT FOUND]", market);
@@ -591,7 +588,6 @@ async function connectMarketSocket(credentials) {
     }
   });
 
-  // NSE indices
   const nseRequest = {
     correlationID: "aaradhya-nse-" + Date.now(),
     action: 1,
@@ -607,7 +603,6 @@ async function connectMarketSocket(credentials) {
   subscriptionStatus.NIFTY = "REQUEST_SENT";
   subscriptionStatus.BANKNIFTY = "REQUEST_SENT";
 
-  // BSE index
   const bseRequest = {
     correlationID: "aaradhya-bse-" + Date.now(),
     action: 1,
@@ -703,7 +698,19 @@ async function getCandles(market, interval) {
       todate: formatDateIST(now)
     });
 
+    // DETAILED HISTORICAL API ERROR LOGGING
     if (!response || response.status !== true) {
+      console.error("[HISTORICAL API ERROR]", market, {
+        exchange: MARKETS[market].exchange,
+        token: MARKETS[market].token,
+        status: response?.status,
+        message: response?.message,
+        errorcode: response?.errorcode,
+        statusCode: response?.statusCode,
+        error: response?.error,
+        response: response
+      });
+
       const errorCode = String(response?.errorcode || "");
 
       if (
@@ -714,7 +721,9 @@ async function getCandles(market, interval) {
       }
 
       throw new Error(
-        response?.message || "Historical Candle API failed."
+        response?.message ||
+        response?.error ||
+        "Historical Candle API failed. Check Render logs."
       );
     }
 
@@ -723,6 +732,8 @@ async function getCandles(market, interval) {
       : [];
 
     if (!rows.length) {
+      console.error("[HISTORICAL EMPTY DATA]", market, response);
+
       throw new Error("No historical candle data returned.");
     }
 
@@ -730,6 +741,10 @@ async function getCandles(market, interval) {
       time: Date.now(),
       data: rows
     };
+
+    console.log(
+      `[HISTORICAL SUCCESS] ${market}: ${rows.length} candles`
+    );
 
     return rows;
   };
@@ -837,6 +852,8 @@ app.get("/api/candles", async (req, res) => {
     });
 
   } catch (error) {
+    console.error("[CANDLES ROUTE ERROR]", safeMessage(error));
+
     res.status(503).json({
       success: false,
       error: safeMessage(error)
