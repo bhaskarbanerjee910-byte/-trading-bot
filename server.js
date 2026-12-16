@@ -49,8 +49,10 @@ let lastError = null;
 let lastConnectionTime = null;
 let lastTickAt = null;
 let tickCount = 0;
+let subscriptionStatus = {};
 
 const livePrices = {};
+
 const sseClients = new Set();
 
 for (const market of Object.keys(MARKETS)) {
@@ -61,6 +63,8 @@ for (const market of Object.keys(MARKETS)) {
     updatedAt: null,
     source: "ANGEL_ONE"
   };
+
+  subscriptionStatus[market] = "PENDING";
 }
 
 const paper = {
@@ -84,8 +88,7 @@ function safeMessage(error) {
 }
 
 function broadcast(event, data) {
-  const message =
-    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const message = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
   for (const client of sseClients) {
     try {
@@ -103,7 +106,6 @@ function normalizePrice(value) {
     return null;
   }
 
-  // Angel One index prices are supplied in paise.
   return n > 100000 ? n / 100 : n;
 }
 
@@ -114,6 +116,7 @@ function extractToken(data) {
     data.token ??
     data.symbolToken ??
     data.symbol_token ??
+    data.subscriptionToken ??
     data.data?.token ??
     "";
 
@@ -125,8 +128,8 @@ function extractPrice(data) {
 
   if (Array.isArray(data)) {
     for (const item of data) {
-      const result = extractPrice(item);
-      if (result !== null) return result;
+      const price = extractPrice(item);
+      if (price !== null) return price;
     }
 
     return null;
@@ -134,19 +137,27 @@ function extractPrice(data) {
 
   if (typeof data !== "object") return null;
 
-  for (const key of [
+  const keys = [
     "last_traded_price",
     "lastTradedPrice",
     "ltp",
-    "LTP"
-  ]) {
-    if (data[key] !== undefined) {
+    "LTP",
+    "lastTradedPriceInPaise",
+    "close",
+    "last_price"
+  ];
+
+  for (const key of keys) {
+    if (data[key] !== undefined && data[key] !== null) {
       const price = normalizePrice(data[key]);
+
       if (price !== null) return price;
     }
   }
 
-  return data.data ? extractPrice(data.data) : null;
+  if (data.data) return extractPrice(data.data);
+
+  return null;
 }
 
 function paperSummary() {
@@ -272,6 +283,8 @@ function updateLivePrice(market, price) {
   lastTickAt = now;
   tickCount++;
 
+  subscriptionStatus[market] = "LIVE";
+
   managePaperPosition(market, price);
 
   broadcast("price", livePrices[market]);
@@ -320,16 +333,19 @@ function openPaperPosition(market, side) {
     entryPrice: price,
     quantity,
     margin,
+
     stopLoss: Number((
       side === "BUY"
         ? price * (1 - sl)
         : price * (1 + sl)
     ).toFixed(2)),
+
     target: Number((
       side === "BUY"
         ? price * (1 + tp)
         : price * (1 - tp)
     ).toFixed(2)),
+
     entryTime: new Date().toISOString(),
     status: "OPEN",
     mode: "VIRTUAL"
@@ -354,7 +370,9 @@ function closeSocket() {
   if (oldSocket) {
     try {
       oldSocket.close();
-    } catch {}
+    } catch (error) {
+      console.log("Socket close:", safeMessage(error));
+    }
   }
 }
 
@@ -369,7 +387,7 @@ function scheduleReconnect() {
   );
 
   console.log(
-    `Angel One reconnect scheduled in ${Math.round(delay / 1000)} seconds`
+    `[RECONNECT] Retry in ${Math.round(delay / 1000)} seconds`
   );
 
   reconnectTimer = setTimeout(async () => {
@@ -387,7 +405,7 @@ function scheduleReconnect() {
       sessionReady = false;
       socketConnected = false;
 
-      console.error("Reconnect failed:", lastError);
+      console.error("[RECONNECT FAILED]", lastError);
 
       scheduleReconnect();
     } finally {
@@ -416,9 +434,7 @@ async function loginAngelOne() {
   const secret = process.env.ANGEL_TOTP_SECRET;
 
   if (!apiKey || !clientId || !password || !secret) {
-    throw new Error(
-      "Angel One environment variables missing."
-    );
+    throw new Error("Angel One environment variables missing.");
   }
 
   if (reconnectTimer) {
@@ -427,6 +443,7 @@ async function loginAngelOne() {
   }
 
   closeSocket();
+
   sessionReady = false;
 
   smartApi = new SmartAPI({
@@ -442,9 +459,7 @@ async function loginAngelOne() {
   );
 
   if (!login || login.status !== true || !login.data) {
-    throw new Error(
-      login?.message || "Angel One login failed."
-    );
+    throw new Error(login?.message || "Angel One login failed.");
   }
 
   const jwtToken = login.data.jwtToken;
@@ -484,13 +499,13 @@ async function loginAngelOne() {
   lastConnectionTime = new Date().toISOString();
   lastError = null;
 
-  console.log("Angel One login successful.");
+  console.log("[ANGEL] Login successful.");
 
   return true;
 }
 
 // ======================================
-// WEBSOCKET V2 LIVE FEED
+// WEBSOCKET V2
 // ======================================
 
 async function connectMarketSocket(credentials) {
@@ -500,39 +515,10 @@ async function connectMarketSocket(credentials) {
     clientcode: credentials.clientId,
     jwttoken: credentials.jwtToken,
     apikey: credentials.apiKey,
-
-    // Feed Token, NOT the text "market_feed".
     feedtype: credentials.feedToken
   });
 
   webSocket = ws;
-
-  // Register listeners before connect.
-  ws.on("tick", data => {
-    try {
-      const packets = Array.isArray(data)
-        ? data
-        : [data];
-
-      for (const packet of packets) {
-        const token = extractToken(packet);
-
-        const market = Object.keys(MARKETS).find(
-          key => MARKETS[key].token === token
-        );
-
-        if (!market) continue;
-
-        const price = extractPrice(packet);
-
-        if (price !== null) {
-          updateLivePrice(market, price);
-        }
-      }
-    } catch (error) {
-      console.error("Tick processing error:", safeMessage(error));
-    }
-  });
 
   ws.on("error", error => {
     if (webSocket !== ws) return;
@@ -540,7 +526,7 @@ async function connectMarketSocket(credentials) {
     socketConnected = false;
     lastError = safeMessage(error);
 
-    console.error("WebSocket error:", lastError);
+    console.error("[WEBSOCKET ERROR]", lastError);
 
     scheduleReconnect();
   });
@@ -550,7 +536,7 @@ async function connectMarketSocket(credentials) {
 
     socketConnected = false;
 
-    console.log("WebSocket disconnected.");
+    console.log("[WEBSOCKET] Disconnected");
 
     scheduleReconnect();
   });
@@ -562,22 +548,85 @@ async function connectMarketSocket(credentials) {
   }
 
   socketConnected = true;
-  lastError = null;
 
-  console.log("WebSocket V2 connected.");
+  console.log("[WEBSOCKET] Connected successfully.");
 
-  // LTP mode = 1
-  for (const market of Object.values(MARKETS)) {
-    ws.fetchData({
-      correlationID: `aaradhya-${market.token}`,
-      action: 1,
-      mode: 1,
-      exchangeType: market.exchangeType,
-      tokens: [market.token]
-    });
+  // Register listener after connection, before subscription.
+  ws.on("tick", data => {
+    try {
+      console.log(
+        "[RAW TICK]",
+        JSON.stringify(data).slice(0, 1200)
+      );
 
-    console.log("Subscribed:", market.name);
-  }
+      const packets = Array.isArray(data)
+        ? data
+        : [data];
+
+      for (const packet of packets) {
+        const token = extractToken(packet);
+
+        const market = Object.keys(MARKETS).find(
+          key => MARKETS[key].token === token
+        );
+
+        if (!market) {
+          console.log("[UNKNOWN TOKEN]", token);
+          continue;
+        }
+
+        const price = extractPrice(packet);
+
+        if (price !== null) {
+          console.log(`[LIVE] ${market}: ${price}`);
+
+          updateLivePrice(market, price);
+        } else {
+          console.log("[PRICE NOT FOUND]", market);
+        }
+      }
+    } catch (error) {
+      console.error("[TICK ERROR]", safeMessage(error));
+    }
+  });
+
+  // NSE index subscription
+  const nseRequest = {
+    correlationID: "aaradhya-nse-" + Date.now(),
+    action: 1,
+    mode: 2,
+    exchangeType: 1,
+    tokens: [
+      "99926000",
+      "99926009"
+    ]
+  };
+
+  console.log("[SUBSCRIBE NSE]", JSON.stringify(nseRequest));
+
+  ws.fetchData(nseRequest);
+
+  subscriptionStatus.NIFTY = "REQUEST_SENT";
+  subscriptionStatus.BANKNIFTY = "REQUEST_SENT";
+
+  // BSE index subscription
+  const bseRequest = {
+    correlationID: "aaradhya-bse-" + Date.now(),
+    action: 1,
+    mode: 2,
+    exchangeType: 3,
+    tokens: [
+      "99919000"
+    ]
+  };
+
+  console.log("[SUBSCRIBE BSE]", JSON.stringify(bseRequest));
+
+  ws.fetchData(bseRequest);
+
+  subscriptionStatus.SENSEX = "REQUEST_SENT";
+
+  console.log("[WEBSOCKET] Subscription requests sent.");
 }
 
 // ======================================
@@ -659,9 +708,7 @@ async function getCandles(market, interval) {
     });
 
     if (!response || response.status !== true) {
-      const errorCode = String(
-        response?.errorcode || ""
-      );
+      const errorCode = String(response?.errorcode || "");
 
       if (
         response?.statusCode === 403 ||
@@ -699,13 +746,13 @@ async function getCandles(market, interval) {
 }
 
 // ======================================
-// HEALTH & STATUS API
+// HEALTH AND STATUS
 // ======================================
 
 app.get("/api/health", (req, res) => {
   res.json({
     ok: true,
-    app: "AARADHYA TRADING BOT V4",
+    app: "AARADHYA TRADING BOT V5",
     mode: "LIVE_DATA_PAPER_ONLY",
     realOrdersEnabled: false,
     time: new Date().toISOString()
@@ -723,21 +770,24 @@ app.get("/api/status", (req, res) => {
     tickAge < 30000;
 
   res.json({
-    app: "AARADHYA TRADING BOT V4",
+    app: "AARADHYA TRADING BOT V5",
     sessionReady,
     socketConnected,
     marketFeedHealthy,
+
     feedStatus: marketFeedHealthy
       ? "LIVE"
       : socketConnected
         ? "WAITING_FOR_TICK"
         : "OFFLINE",
+
     lastConnectionTime,
     lastTickAt,
     tickAgeMs: tickAge,
     tickCount,
     reconnectAttempts,
     lastError,
+    subscriptions: subscriptionStatus,
     realOrdersEnabled: false,
     mode: "PAPER_ONLY",
     markets: livePrices
@@ -803,11 +853,7 @@ app.get("/api/candles", async (req, res) => {
 // ======================================
 
 app.get("/api/live-stream", (req, res) => {
-  res.setHeader(
-    "Content-Type",
-    "text/event-stream"
-  );
-
+  res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
   res.setHeader("X-Accel-Buffering", "no");
@@ -910,7 +956,6 @@ app.post("/api/paper/open", (req, res) => {
   }
 });
 
-// Automatic signal trading disabled.
 app.post("/api/paper/signal", (req, res) => {
   res.status(403).json({
     ok: false,
@@ -1055,14 +1100,14 @@ app.post("/api/reconnect", async (req, res) => {
 });
 
 // ======================================
-// REAL ORDER BLOCK
+// REAL ORDERS BLOCK
 // ======================================
 
 app.use("/api/order", (req, res) => {
   res.status(403).json({
     ok: false,
-    realOrdersEnabled: REAL_ORDERS_ENABLED,
-    message: "Real orders are disabled."
+    realOrdersEnabled: false,
+    message: "Real orders are permanently disabled."
   });
 });
 
@@ -1081,10 +1126,7 @@ app.get(/.*/, (req, res) => {
 // ======================================
 
 const server = app.listen(PORT, () => {
-  console.log(
-    "AARADHYA TRADING BOT V4 running on",
-    PORT
-  );
+  console.log("AARADHYA TRADING BOT V5 running on", PORT);
 
   loginAngelOne().catch(error => {
     sessionReady = false;
@@ -1092,10 +1134,7 @@ const server = app.listen(PORT, () => {
 
     lastError = safeMessage(error);
 
-    console.error(
-      "Angel One startup error:",
-      lastError
-    );
+    console.error("[STARTUP ERROR]", lastError);
 
     scheduleReconnect();
   });
