@@ -8,19 +8,42 @@ const { SmartAPI, WebSocketV2 } = require("smartapi-javascript");
 const { authenticator } = require("otplib");
 
 const app = express();
+
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 const PORT = Number(process.env.PORT) || 3000;
 const VERSION = "V18";
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+
+const DATA_DIR =
+  process.env.DATA_DIR || path.join(__dirname, "data");
+
 const PAPER_FILE = path.join(DATA_DIR, "paper-state.json");
-const STARTING_BALANCE = Number(process.env.PAPER_STARTING_BALANCE) || 50000;
+
+const STARTING_BALANCE =
+  Number(process.env.PAPER_STARTING_BALANCE) || 50000;
 
 const MARKETS = {
-  NIFTY: { name: "NIFTY 50", exchange: "NSE", exchangeType: 1, token: "99926000" },
-  BANKNIFTY: { name: "BANK NIFTY", exchange: "NSE", exchangeType: 1, token: "99926009" },
-  SENSEX: { name: "SENSEX", exchange: "BSE", exchangeType: 3, token: "99919000" }
+  NIFTY: {
+    name: "NIFTY 50",
+    exchange: "NSE",
+    exchangeType: 1,
+    token: "99926000"
+  },
+
+  BANKNIFTY: {
+    name: "BANK NIFTY",
+    exchange: "NSE",
+    exchangeType: 1,
+    token: "99926009"
+  },
+
+  SENSEX: {
+    name: "SENSEX",
+    exchange: "BSE",
+    exchangeType: 3,
+    token: "99919000"
+  }
 };
 
 const INTERVALS = {
@@ -31,8 +54,10 @@ const INTERVALS = {
 
 let smartApi = null;
 let socket = null;
+
 let jwtToken = null;
 let feedToken = null;
+
 let connected = false;
 let lastError = null;
 let lastUpdate = null;
@@ -46,13 +71,17 @@ const candleCache = {};
 for (const symbol of Object.keys(MARKETS)) {
   ticks[symbol] = null;
   candles[symbol] = [];
+
   signals[symbol] = {
     signal: "WAIT",
     strength: 0,
     reason: "Waiting for market data"
   };
+
   candleCache[symbol] = {};
 }
+
+// -------------------- HELPERS --------------------
 
 function safeNumber(value) {
   const n = Number(value);
@@ -82,7 +111,10 @@ function parseTime(value) {
   }
 
   const parsed = new Date(value).getTime();
-  return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
+
+  return Number.isFinite(parsed)
+    ? Math.floor(parsed / 1000)
+    : null;
 }
 
 function normalizeCandleRow(row) {
@@ -112,7 +144,11 @@ function normalizeCandleRow(row) {
     volume: safeNumber(v)
   };
 
-  if (!time || [candle.open, candle.high, candle.low, candle.close].some(x => x <= 0)) {
+  if (
+    !time ||
+    [candle.open, candle.high, candle.low, candle.close]
+      .some(x => x <= 0)
+  ) {
     return null;
   }
 
@@ -122,19 +158,29 @@ function normalizeCandleRow(row) {
 function mergeCandles(existing, incoming, max = 2500) {
   const map = new Map();
 
-  for (const c of existing || []) map.set(c.time, c);
-  for (const c of incoming || []) map.set(c.time, c);
+  for (const c of existing || []) {
+    map.set(c.time, c);
+  }
+
+  for (const c of incoming || []) {
+    map.set(c.time, c);
+  }
 
   return [...map.values()]
     .sort((a, b) => a.time - b.time)
     .slice(-max);
 }
 
+// -------------------- INDICATORS --------------------
+
 function calculateEMA(values, period) {
   if (values.length < period) return null;
 
   const k = 2 / (period + 1);
-  let result = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+
+  let result =
+    values.slice(0, period).reduce((a, b) => a + b, 0) /
+    period;
 
   for (let i = period; i < values.length; i++) {
     result = (values[i] - result) * k + result;
@@ -146,18 +192,24 @@ function calculateEMA(values, period) {
 function emaSeries(data, period) {
   const values = data.map(c => c.close);
   const out = [];
+
   const k = 2 / (period + 1);
   let prev = null;
 
   values.forEach((v, i) => {
     if (i === period - 1) {
-      prev = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+      prev =
+        values.slice(0, period).reduce((a, b) => a + b, 0) /
+        period;
     } else if (i >= period) {
       prev = (v - prev) * k + prev;
     }
 
     if (prev !== null) {
-      out.push({ time: data[i].time, value: prev });
+      out.push({
+        time: data[i].time,
+        value: prev
+      });
     }
   });
 
@@ -192,6 +244,7 @@ function calculateSignal(list) {
   }
 
   const closes = list.map(c => c.close);
+
   const e9 = calculateEMA(closes, 9);
   const e21 = calculateEMA(closes, 21);
   const e50 = calculateEMA(closes, 50);
@@ -216,10 +269,29 @@ function calculateSignal(list) {
     reasons.push(condition ? yes : no);
   };
 
-  add(e9 > e21, "EMA 9 above EMA 21", "EMA 9 below EMA 21");
-  add(e21 > e50, "EMA 21 above EMA 50", "EMA 21 below EMA 50");
-  add(price > e9, "Price above EMA 9", "Price below EMA 9");
-  add(price > previous, "Latest candle rising", "Latest candle falling");
+  add(
+    e9 > e21,
+    "EMA 9 above EMA 21",
+    "EMA 9 below EMA 21"
+  );
+
+  add(
+    e21 > e50,
+    "EMA 21 above EMA 50",
+    "EMA 21 below EMA 50"
+  );
+
+  add(
+    price > e9,
+    "Price above EMA 9",
+    "Price below EMA 9"
+  );
+
+  add(
+    price > previous,
+    "Latest candle rising",
+    "Latest candle falling"
+  );
 
   if (rsi >= 50 && rsi <= 70) {
     score++;
@@ -253,6 +325,8 @@ function refreshSignal(symbol) {
   signals[symbol] = calculateSignal(candles[symbol]);
 }
 
+// -------------------- CANDLE MANAGEMENT --------------------
+
 function aggregateCandles(list, seconds) {
   const map = new Map();
 
@@ -284,15 +358,28 @@ function aggregateCandles(list, seconds) {
 
 function rebuildIntervals(symbol) {
   candleCache[symbol].ONE_MINUTE = candles[symbol];
-  candleCache[symbol].FIVE_MINUTE = aggregateCandles(candles[symbol], 300);
-  candleCache[symbol].FIFTEEN_MINUTE = aggregateCandles(candles[symbol], 900);
+
+  candleCache[symbol].FIVE_MINUTE =
+    aggregateCandles(candles[symbol], 300);
+
+  candleCache[symbol].FIFTEEN_MINUTE =
+    aggregateCandles(candles[symbol], 900);
 }
 
-function addOneMinuteCandle(symbol, price, timestamp = Date.now()) {
-  if (!MARKETS[symbol] || !Number.isFinite(price) || price <= 0) return;
+function addOneMinuteCandle(
+  symbol,
+  price,
+  timestamp = Date.now()
+) {
+  if (
+    !MARKETS[symbol] ||
+    !Number.isFinite(price) ||
+    price <= 0
+  ) return;
 
   const time = Math.floor(timestamp / 60000) * 60;
   const list = candles[symbol];
+
   let current = list[list.length - 1];
 
   if (!current || current.time !== time) {
@@ -304,6 +391,7 @@ function addOneMinuteCandle(symbol, price, timestamp = Date.now()) {
       close: price,
       volume: 0
     };
+
     list.push(current);
   } else {
     current.high = Math.max(current.high, price);
@@ -322,17 +410,26 @@ function mergeHistorical(symbol, rows) {
     .map(normalizeCandleRow)
     .filter(Boolean);
 
-  candles[symbol] = mergeCandles(candles[symbol], parsed);
+  candles[symbol] = mergeCandles(
+    candles[symbol],
+    parsed
+  );
+
   rebuildIntervals(symbol);
   refreshSignal(symbol);
 }
 
+// -------------------- ANGEL ONE HISTORY --------------------
+
 async function loadHistorical(symbol) {
-  if (!smartApi) return;
+  if (!smartApi || !jwtToken) return;
 
   const market = MARKETS[symbol];
+
   const now = new Date();
-  const from = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+  const from = new Date(
+    Date.now() - 5 * 24 * 60 * 60 * 1000
+  );
 
   const params = {
     exchange: market.exchange,
@@ -345,24 +442,51 @@ async function loadHistorical(symbol) {
   try {
     const result = await smartApi.getCandleData(params);
 
-    if (result && result.status && Array.isArray(result.data)) {
+    if (
+      result &&
+      result.status &&
+      Array.isArray(result.data)
+    ) {
       mergeHistorical(symbol, result.data);
-      console.log("[HISTORY]", symbol, result.data.length, "one-minute candles");
+
+      console.log(
+        "[HISTORY]",
+        symbol,
+        result.data.length,
+        "one-minute candles"
+      );
     } else {
-      console.warn("[HISTORY RESPONSE]", symbol, result?.message || "No data");
+      console.warn(
+        "[HISTORY RESPONSE]",
+        symbol,
+        result?.errorcode || "",
+        result?.message || "No data"
+      );
     }
   } catch (error) {
-    console.error("[HISTORY ERROR]", symbol, error.message || error);
+    console.error(
+      "[HISTORY ERROR]",
+      symbol,
+      error.message || error
+    );
+
     lastError = `History ${symbol}: ${error.message || error}`;
   }
 }
 
 async function loadAllHistorical() {
+  if (!jwtToken) return;
+
   for (const symbol of Object.keys(MARKETS)) {
     await loadHistorical(symbol);
-    await new Promise(resolve => setTimeout(resolve, 450));
+
+    await new Promise(resolve =>
+      setTimeout(resolve, 450)
+    );
   }
 }
+
+// -------------------- WEBSOCKET TICKS --------------------
 
 function parseTick(data) {
   if (!data) return null;
@@ -372,18 +496,35 @@ function parseTick(data) {
       const parsed = parseTick(item);
       if (parsed) return parsed;
     }
+
     return null;
   }
 
-  const token = String(data.token ?? data.symbolToken ?? data.symboltoken ?? "");
-  let raw = data.last_traded_price ?? data.lastTradedPrice ?? data.ltp ?? data.close;
+  const token = String(
+    data.token ??
+    data.symbolToken ??
+    data.symboltoken ??
+    ""
+  );
+
+  let raw =
+    data.last_traded_price ??
+    data.lastTradedPrice ??
+    data.ltp ??
+    data.close;
+
   let price = safeNumber(raw);
 
-  if (price > 100000) price /= 100;
+  if (price > 100000) {
+    price /= 100;
+  }
 
   const timestamp =
-    parseTime(data.exchange_timestamp ?? data.exchangeTimestamp ?? data.last_traded_timestamp) ||
-    Math.floor(Date.now() / 1000);
+    parseTime(
+      data.exchange_timestamp ??
+      data.exchangeTimestamp ??
+      data.last_traded_timestamp
+    ) || Math.floor(Date.now() / 1000);
 
   if (!token || price <= 0) return null;
 
@@ -407,27 +548,45 @@ function handleTick(data) {
     };
 
     lastUpdate = Date.now();
-    addOneMinuteCandle(symbol, parsed.price, parsed.timestamp);
+
+    addOneMinuteCandle(
+      symbol,
+      parsed.price,
+      parsed.timestamp
+    );
   }
 }
+
+// -------------------- PAPER STORAGE --------------------
 
 function loadPaperState() {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
 
     if (fs.existsSync(PAPER_FILE)) {
-      const saved = JSON.parse(fs.readFileSync(PAPER_FILE, "utf8"));
+      const saved = JSON.parse(
+        fs.readFileSync(PAPER_FILE, "utf8")
+      );
 
       return {
         balance: Number.isFinite(Number(saved.balance))
           ? Number(saved.balance)
           : STARTING_BALANCE,
-        positions: Array.isArray(saved.positions) ? saved.positions : [],
-        history: Array.isArray(saved.history) ? saved.history : []
+
+        positions: Array.isArray(saved.positions)
+          ? saved.positions
+          : [],
+
+        history: Array.isArray(saved.history)
+          ? saved.history
+          : []
       };
     }
   } catch (error) {
-    console.error("[PAPER STORAGE READ ERROR]", error.message);
+    console.error(
+      "[PAPER STORAGE READ ERROR]",
+      error.message
+    );
   }
 
   return {
@@ -438,6 +597,7 @@ function loadPaperState() {
 }
 
 let paperState = loadPaperState();
+
 let paperBalance = paperState.balance;
 let paperPositions = paperState.positions;
 let paperHistory = paperState.history;
@@ -448,16 +608,23 @@ function savePaperState() {
 
     const temp = PAPER_FILE + ".tmp";
 
-    fs.writeFileSync(temp, JSON.stringify({
-      balance: paperBalance,
-      positions: paperPositions,
-      history: paperHistory,
-      updatedAt: new Date().toISOString()
-    }, null, 2));
+    fs.writeFileSync(
+      temp,
+      JSON.stringify({
+        balance: paperBalance,
+        positions: paperPositions,
+        history: paperHistory,
+        updatedAt: new Date().toISOString()
+      }, null, 2)
+    );
 
     fs.renameSync(temp, PAPER_FILE);
   } catch (error) {
-    console.error("[PAPER STORAGE WRITE ERROR]", error.message);
+    console.error(
+      "[PAPER STORAGE WRITE ERROR]",
+      error.message
+    );
+
     lastError = `Paper storage: ${error.message}`;
   }
 }
@@ -466,48 +633,102 @@ function currentPrice(symbol) {
   return safeNumber(ticks[symbol]?.price);
 }
 
+// -------------------- ANGEL ONE LOGIN --------------------
+
 async function loginAngelOne() {
   if (loginInProgress) {
-    throw new Error("Angel One login already in progress");
+    throw new Error(
+      "Angel One login already in progress"
+    );
   }
 
   loginInProgress = true;
 
   try {
-    const apiKey = process.env.ANGEL_API_KEY;
-    const clientCode = process.env.ANGEL_CLIENT_ID || process.env.ANGEL_CLIENT_CODE;
-    const password = process.env.ANGEL_PASSWORD || process.env.ANGEL_PIN;
-    const secret = process.env.ANGEL_TOTP_SECRET;
+    const apiKey = (
+      process.env.ANGEL_API_KEY || ""
+    ).trim();
+
+    const clientCode = (
+      process.env.ANGEL_CLIENT_ID ||
+      process.env.ANGEL_CLIENT_CODE ||
+      ""
+    ).trim();
+
+    const password = (
+      process.env.ANGEL_PASSWORD ||
+      process.env.ANGEL_PIN ||
+      ""
+    ).trim();
+
+    const secret = (
+      process.env.ANGEL_TOTP_SECRET || ""
+    )
+      .replace(/\s+/g, "")
+      .toUpperCase();
 
     if (!apiKey || !clientCode || !password || !secret) {
-      throw new Error("Angel One environment variables missing");
+      throw new Error(
+        "Angel One environment variables missing"
+      );
     }
 
-    smartApi = new SmartAPI({ api_key: apiKey });
+    smartApi = new SmartAPI({
+      api_key: apiKey
+    });
 
     const otp = authenticator.generate(secret);
-    const login = await smartApi.generateSession(clientCode, password, otp);
 
-    if (!login?.data?.jwtToken) {
-      throw new Error(login?.message || "Angel One login failed");
+    const login = await smartApi.generateSession(
+      clientCode,
+      password,
+      otp
+    );
+
+    if (!login?.status || !login?.data?.jwtToken) {
+      const errorCode =
+        login?.errorcode || "UNKNOWN";
+
+      const message =
+        login?.message || "Angel One login failed";
+
+      console.error("[ANGEL LOGIN REJECTED]", {
+        status: login?.status,
+        errorCode,
+        message
+      });
+
+      throw new Error(
+        `${errorCode}: ${message}`
+      );
     }
 
     jwtToken = login.data.jwtToken;
-    feedToken = login.data.feedToken ||
-      (typeof smartApi.getfeedToken === "function"
-        ? smartApi.getfeedToken()
-        : null);
+
+    feedToken =
+      login.data.feedToken ||
+      (
+        typeof smartApi.getfeedToken === "function"
+          ? smartApi.getfeedToken()
+          : null
+      );
 
     if (!feedToken) {
-      throw new Error("Angel One feed token unavailable");
+      throw new Error(
+        "Angel One feed token unavailable"
+      );
     }
 
     console.log("[ANGEL LOGIN SUCCESS]");
+
     return true;
+
   } finally {
     loginInProgress = false;
   }
 }
+
+// -------------------- WEBSOCKET CONNECTION --------------------
 
 async function connectSocket() {
   if (!jwtToken || !feedToken) {
@@ -520,7 +741,11 @@ async function connectSocket() {
     } catch (_) {}
   }
 
-  const clientCode = process.env.ANGEL_CLIENT_ID || process.env.ANGEL_CLIENT_CODE;
+  const clientCode = (
+    process.env.ANGEL_CLIENT_ID ||
+    process.env.ANGEL_CLIENT_CODE ||
+    ""
+  ).trim();
 
   socket = new WebSocketV2({
     jwttoken: jwtToken,
@@ -534,11 +759,18 @@ async function connectSocket() {
 
   socket.on("error", error => {
     connected = false;
-    lastError = error?.message || String(error);
-    console.error("[WEBSOCKET ERROR]", lastError);
+
+    lastError =
+      error?.message || String(error);
+
+    console.error(
+      "[WEBSOCKET ERROR]",
+      lastError
+    );
   });
 
   await socket.connect();
+
   connected = true;
   lastError = null;
 
@@ -550,6 +782,7 @@ async function connectSocket() {
       exchangeType: 1,
       tokens: ["99926000"]
     },
+
     {
       correlationID: "aaradhya_BANKNIFTY",
       action: 1,
@@ -557,6 +790,7 @@ async function connectSocket() {
       exchangeType: 1,
       tokens: ["99926009"]
     },
+
     {
       correlationID: "aaradhya_SENSEX",
       action: 1,
@@ -570,8 +804,12 @@ async function connectSocket() {
     socket.fetchData(request);
   }
 
-  console.log("[WEBSOCKET CONNECTED; SUBSCRIPTIONS SENT]");
+  console.log(
+    "[WEBSOCKET CONNECTED; SUBSCRIPTIONS SENT]"
+  );
 }
+
+// -------------------- API ROUTES --------------------
 
 app.get("/api/health", (req, res) => {
   res.json({
@@ -621,8 +859,13 @@ app.get("/api/markets", (req, res) => {
 });
 
 app.get("/api/candles", (req, res) => {
-  const symbol = String(req.query.market || "NIFTY").toUpperCase();
-  const interval = String(req.query.interval || "ONE_MINUTE").toUpperCase();
+  const symbol = String(
+    req.query.market || "NIFTY"
+  ).toUpperCase();
+
+  const interval = String(
+    req.query.interval || "ONE_MINUTE"
+  ).toUpperCase();
 
   if (!MARKETS[symbol]) {
     return res.status(400).json({
@@ -638,7 +881,8 @@ app.get("/api/candles", (req, res) => {
     });
   }
 
-  const data = candleCache[symbol][interval] || [];
+  const data =
+    candleCache[symbol][interval] || [];
 
   res.json({
     success: true,
@@ -651,8 +895,12 @@ app.get("/api/candles", (req, res) => {
 });
 
 app.get("/api/candles/:symbol", (req, res) => {
-  const symbol = req.params.symbol.toUpperCase();
-  const interval = String(req.query.interval || "ONE_MINUTE").toUpperCase();
+  const symbol =
+    req.params.symbol.toUpperCase();
+
+  const interval = String(
+    req.query.interval || "ONE_MINUTE"
+  ).toUpperCase();
 
   if (!MARKETS[symbol]) {
     return res.status(404).json({
@@ -668,7 +916,8 @@ app.get("/api/candles/:symbol", (req, res) => {
     });
   }
 
-  const data = candleCache[symbol][interval] || [];
+  const data =
+    candleCache[symbol][interval] || [];
 
   res.json({
     success: true,
@@ -683,6 +932,8 @@ app.get("/api/signals", (req, res) => {
   res.json(signals);
 });
 
+// -------------------- PAPER TRADING --------------------
+
 app.get("/api/paper", (req, res) => {
   res.json({
     mode: "PAPER_TRADING",
@@ -694,8 +945,14 @@ app.get("/api/paper", (req, res) => {
 });
 
 app.post("/api/paper/buy", (req, res) => {
-  const symbol = String(req.body.symbol || "").toUpperCase();
-  const quantity = Math.floor(safeNumber(req.body.quantity));
+  const symbol = String(
+    req.body.symbol || ""
+  ).toUpperCase();
+
+  const quantity = Math.floor(
+    safeNumber(req.body.quantity)
+  );
+
   const price = currentPrice(symbol);
 
   if (!MARKETS[symbol]) {
@@ -732,6 +989,7 @@ app.post("/api/paper/buy", (req, res) => {
   };
 
   paperPositions.push(position);
+
   paperHistory.unshift({
     ...position,
     action: "PAPER BUY"
@@ -749,7 +1007,10 @@ app.post("/api/paper/buy", (req, res) => {
 
 app.post("/api/paper/sell", (req, res) => {
   const id = safeNumber(req.body.id);
-  const position = paperPositions.find(item => Number(item.id) === id);
+
+  const position = paperPositions.find(
+    item => Number(item.id) === id
+  );
 
   if (!position) {
     return res.status(404).json({
@@ -767,11 +1028,18 @@ app.post("/api/paper/sell", (req, res) => {
     });
   }
 
-  const proceeds = price * position.quantity;
-  const pnl = (price - position.entryPrice) * position.quantity;
+  const proceeds =
+    price * position.quantity;
+
+  const pnl =
+    (price - position.entryPrice) *
+    position.quantity;
 
   paperBalance += proceeds;
-  paperPositions = paperPositions.filter(item => Number(item.id) !== id);
+
+  paperPositions = paperPositions.filter(
+    item => Number(item.id) !== id
+  );
 
   paperHistory.unshift({
     ...position,
@@ -791,18 +1059,28 @@ app.post("/api/paper/sell", (req, res) => {
   });
 });
 
+// -------------------- PAPER RESTORE --------------------
+
 app.post("/api/paper/restore", (req, res) => {
-  if (req.body.confirmRestore !== "RESTORE_BACKUP") {
+  if (
+    req.body.confirmRestore !== "RESTORE_BACKUP"
+  ) {
     return res.status(400).json({
       success: false,
-      error: "Set confirmRestore to RESTORE_BACKUP to confirm."
+      error:
+        "Set confirmRestore to RESTORE_BACKUP to confirm."
     });
   }
 
-  if (paperPositions.length || paperHistory.length || paperBalance !== STARTING_BALANCE) {
+  if (
+    paperPositions.length ||
+    paperHistory.length ||
+    paperBalance !== STARTING_BALANCE
+  ) {
     return res.status(409).json({
       success: false,
-      error: "Current paper data is not empty. Export it first; restore was not applied."
+      error:
+        "Current paper data is not empty. Export it first; restore was not applied."
     });
   }
 
@@ -815,7 +1093,8 @@ app.post("/api/paper/restore", (req, res) => {
   ) {
     return res.status(400).json({
       success: false,
-      error: "Backup must include balance, positions, and history."
+      error:
+        "Backup must include balance, positions, and history."
     });
   }
 
@@ -832,37 +1111,62 @@ app.post("/api/paper/restore", (req, res) => {
   });
 });
 
+// -------------------- LIVE STREAM --------------------
+
 app.get("/api/live-stream", (req, res) => {
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache, no-transform");
-  res.setHeader("Connection", "keep-alive");
+  res.setHeader(
+    "Content-Type",
+    "text/event-stream"
+  );
+
+  res.setHeader(
+    "Cache-Control",
+    "no-cache, no-transform"
+  );
+
+  res.setHeader(
+    "Connection",
+    "keep-alive"
+  );
+
   res.flushHeaders?.();
 
   const send = () => {
-    res.write(`data: ${JSON.stringify({
-      ticks,
-      signals,
-      connected,
-      lastUpdate,
-      mode: "PAPER_TRADING"
-    })}\n\n`);
+    res.write(
+      `data: ${JSON.stringify({
+        ticks,
+        signals,
+        connected,
+        lastUpdate,
+        mode: "PAPER_TRADING"
+      })}\n\n`
+    );
   };
 
   send();
 
   const timer = setInterval(send, 1000);
-  req.on("close", () => clearInterval(timer));
+
+  req.on("close", () => {
+    clearInterval(timer);
+  });
 });
+
+// -------------------- RECONNECT --------------------
 
 app.post("/api/reconnect", async (req, res) => {
   try {
     await loginAngelOne();
+
+    await loadAllHistorical();
+
     await connectSocket();
 
     res.json({
       success: true,
       message: "Angel One reconnect requested"
     });
+
   } catch (error) {
     connected = false;
     lastError = error.message;
@@ -874,6 +1178,8 @@ app.post("/api/reconnect", async (req, res) => {
   }
 });
 
+// -------------------- REAL ORDERS DISABLED --------------------
+
 app.post("/api/order", (req, res) => {
   res.status(403).json({
     success: false,
@@ -883,36 +1189,59 @@ app.post("/api/order", (req, res) => {
   });
 });
 
+// -------------------- FRONTEND --------------------
+
 app.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+  res.sendFile(
+    path.join(__dirname, "public", "index.html")
+  );
 });
+
+// -------------------- START SERVER --------------------
 
 async function start() {
   app.listen(PORT, () => {
-    console.log(`AARADHYA TRADING BOT ${VERSION} running on ${PORT}`);
-    console.log("PAPER TRADING ONLY - REAL ORDERS DISABLED");
+    console.log(
+      `AARADHYA TRADING BOT ${VERSION} running on ${PORT}`
+    );
+
+    console.log(
+      "PAPER TRADING ONLY - REAL ORDERS DISABLED"
+    );
   });
 
   savePaperState();
 
   try {
     await loginAngelOne();
+
     await loadAllHistorical();
+
     await connectSocket();
 
     console.log("[STARTUP COMPLETE]");
+
   } catch (error) {
     connected = false;
     lastError = error.message;
-    console.error("[STARTUP ERROR]", lastError);
+
+    console.error(
+      "[STARTUP ERROR]",
+      lastError
+    );
   }
 }
 
+// -------------------- HISTORY REFRESH --------------------
+
 setInterval(() => {
-  if (smartApi) {
-    loadAllHistorical().catch(error =>
-      console.error("[HISTORY REFRESH]", error.message)
-    );
+  if (smartApi && jwtToken) {
+    loadAllHistorical().catch(error => {
+      console.error(
+        "[HISTORY REFRESH]",
+        error.message
+      );
+    });
   }
 }, 5 * 60 * 1000);
 
