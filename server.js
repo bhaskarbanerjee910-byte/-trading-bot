@@ -30,14 +30,12 @@ const MARKETS = {
     exchangeType: 1,
     token: "99926000"
   },
-
   BANKNIFTY: {
     name: "BANK NIFTY",
     exchange: "NSE",
     exchangeType: 1,
     token: "99926009"
   },
-
   SENSEX: {
     name: "SENSEX",
     exchange: "BSE",
@@ -673,11 +671,37 @@ async function loginAngelOne() {
       );
     }
 
+    if (!/^[A-Z2-7]+=*$/i.test(secret)) {
+      throw new Error(
+        "TOTP Secret format invalid. Enter the Base32 Secret Key, not the QR setup URL."
+      );
+    }
+
+    authenticator.options = {
+      ...authenticator.options,
+      algorithm: "sha1",
+      digits: 6,
+      step: 30
+    };
+
     smartApi = new SmartAPI({
       api_key: apiKey
     });
 
     const otp = authenticator.generate(secret);
+
+    if (!/^\d{6}$/.test(otp)) {
+      throw new Error(
+        "TOTP generation failed"
+      );
+    }
+
+    console.log("[TOTP CHECK] Secret format valid");
+    console.log("[TOTP CHECK] Six-digit OTP generated");
+    console.log(
+      "[TOTP CHECK] Server UTC time:",
+      new Date().toISOString()
+    );
 
     const login = await smartApi.generateSession(
       clientCode,
@@ -693,7 +717,6 @@ async function loginAngelOne() {
         login?.message || "Angel One login failed";
 
       console.error("[ANGEL LOGIN REJECTED]", {
-        status: login?.status,
         errorCode,
         message
       });
@@ -714,6 +737,8 @@ async function loginAngelOne() {
       );
 
     if (!feedToken) {
+      jwtToken = null;
+
       throw new Error(
         "Angel One feed token unavailable"
       );
@@ -782,7 +807,6 @@ async function connectSocket() {
       exchangeType: 1,
       tokens: ["99926000"]
     },
-
     {
       correlationID: "aaradhya_BANKNIFTY",
       action: 1,
@@ -790,7 +814,6 @@ async function connectSocket() {
       exchangeType: 1,
       tokens: ["99926009"]
     },
-
     {
       correlationID: "aaradhya_SENSEX",
       action: 1,
