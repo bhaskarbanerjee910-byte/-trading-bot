@@ -14,14 +14,7 @@ app.use(express.static(path.join(__dirname, "public")));
 
 const PORT = Number(process.env.PORT) || 3000;
 
-// ==========================================
-// AARADHYA TRADING BOT
-// LIVE DATA + PAPER SIMULATION ONLY
-// REAL ORDERS DISABLED
-// ==========================================
-
 const REAL_ORDERS_ENABLED = false;
-
 const STARTING_BALANCE = 100000;
 const TRADE_CAPITAL = 50000;
 
@@ -51,12 +44,12 @@ let webSocket = null;
 
 let sessionReady = false;
 let socketConnected = false;
+let reconnecting = false;
+
 let lastError = null;
 let lastConnectionTime = null;
 let lastTickAt = null;
 let tickCount = 0;
-
-let reconnecting = false;
 
 const livePrices = {};
 const priceHistory = {};
@@ -72,9 +65,9 @@ for (const market of Object.keys(MARKETS)) {
   priceHistory[market] = [];
 }
 
-// ==========================================
+// ======================================
 // PAPER ACCOUNT
-// ==========================================
+// ======================================
 
 const paper = {
   enabled: false,
@@ -85,29 +78,34 @@ const paper = {
   stopLossPercent: 0.5,
   targetPercent: 1,
   openPositions: {},
-  history: [],
-  lastSignal: {}
+  history: []
 };
 
 function paperSummary() {
   let unrealized = 0;
 
-  for (const position of Object.values(paper.openPositions)) {
-    const current = livePrices[position.market]?.price;
+  const positions = Object.values(paper.openPositions).map(p => {
+    const current = livePrices[p.market]?.price;
+
+    let pnl = 0;
 
     if (Number.isFinite(current)) {
-      const difference =
-        position.side === "BUY"
-          ? current - position.entryPrice
-          : position.entryPrice - current;
+      pnl = (p.side === "BUY"
+        ? current - p.entryPrice
+        : p.entryPrice - current) * p.quantity;
 
-      unrealized += difference * position.quantity;
+      unrealized += pnl;
     }
-  }
+
+    return {
+      ...p,
+      currentPrice: current ?? null,
+      pnl: Number(pnl.toFixed(2))
+    };
+  });
 
   const realized = paper.history.reduce(
-    (sum, trade) => sum + Number(trade.pnl || 0),
-    0
+    (sum, t) => sum + Number(t.pnl || 0), 0
   );
 
   return {
@@ -118,7 +116,9 @@ function paperSummary() {
     tradeCapital: paper.tradeCapital,
     realizedPnl: Number(realized.toFixed(2)),
     unrealizedPnl: Number(unrealized.toFixed(2)),
-    openPositions: Object.values(paper.openPositions),
+    totalPnl: Number((realized + unrealized).toFixed(2)),
+    positions,
+    openPositions: positions,
     history: paper.history.slice(0, 100),
     stopLossPercent: paper.stopLossPercent,
     targetPercent: paper.targetPercent,
@@ -126,9 +126,13 @@ function paperSummary() {
   };
 }
 
-function broadcast(eventName, payload) {
+// ======================================
+// SSE BROADCAST
+// ======================================
+
+function broadcast(event, payload) {
   const message =
-    `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+    `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
 
   for (const client of sseClients) {
     try {
@@ -139,28 +143,30 @@ function broadcast(eventName, payload) {
   }
 }
 
-// ==========================================
-// PAPER POSITION MANAGEMENT
-// ==========================================
+function broadcastAll() {
+  broadcast("prices", livePrices);
+  broadcast("paper", paperSummary());
+}
+
+// ======================================
+// PAPER POSITION
+// ======================================
 
 function closePaperPosition(market, exitPrice, reason) {
-  const position = paper.openPositions[market];
+  const p = paper.openPositions[market];
 
-  if (!position || !Number.isFinite(exitPrice)) {
-    return null;
-  }
+  if (!p || !Number.isFinite(exitPrice)) return null;
 
-  const difference =
-    position.side === "BUY"
-      ? exitPrice - position.entryPrice
-      : position.entryPrice - exitPrice;
+  const difference = p.side === "BUY"
+    ? exitPrice - p.entryPrice
+    : p.entryPrice - exitPrice;
 
-  const pnl = difference * position.quantity;
+  const pnl = difference * p.quantity;
 
-  paper.balance += position.margin + pnl;
+  paper.balance += p.margin + pnl;
 
   const closed = {
-    ...position,
+    ...p,
     exitPrice,
     exitTime: new Date().toISOString(),
     exitReason: reason,
@@ -173,56 +179,74 @@ function closePaperPosition(market, exitPrice, reason) {
 
   delete paper.openPositions[market];
 
-  console.log("PAPER POSITION CLOSED:", market, reason);
+  console.log("PAPER CLOSED:", market, reason, pnl);
 
   return closed;
 }
 
 function managePaperPosition(market, price) {
-  const position = paper.openPositions[market];
+  const p = paper.openPositions[market];
 
-  if (!position || !Number.isFinite(price)) return;
+  if (!p || !Number.isFinite(price)) return;
 
-  if (position.side === "BUY") {
-    if (price <= position.stopLoss) {
+  if (p.side === "BUY") {
+    if (price <= p.stopLoss) {
       closePaperPosition(market, price, "STOP LOSS");
-    } else if (price >= position.target) {
+    } else if (price >= p.target) {
       closePaperPosition(market, price, "TARGET");
     }
   } else {
-    if (price >= position.stopLoss) {
+    if (price >= p.stopLoss) {
       closePaperPosition(market, price, "STOP LOSS");
-    } else if (price <= position.target) {
+    } else if (price <= p.target) {
       closePaperPosition(market, price, "TARGET");
     }
   }
 }
 
-function openPaperPosition(market, side, price, signalId) {
-  if (!paper.enabled || paper.emergencyStop) return false;
-  if (!MARKETS[market]) return false;
-  if (!Number.isFinite(price) || price <= 0) return false;
-  if (paper.openPositions[market]) return false;
-  if (paper.balance < paper.tradeCapital) return false;
+function openPaperPosition(market, side, price) {
+  if (!paper.enabled || paper.emergencyStop) {
+    throw new Error("Paper Trading is OFF.");
+  }
+
+  if (!MARKETS[market]) {
+    throw new Error("Invalid market.");
+  }
+
+  if (!["BUY", "SELL"].includes(side)) {
+    throw new Error("Invalid side.");
+  }
+
+  if (!Number.isFinite(price) || price <= 0) {
+    throw new Error("Live price unavailable.");
+  }
+
+  if (paper.openPositions[market]) {
+    throw new Error("Position already exists.");
+  }
 
   const quantity = Math.floor(paper.tradeCapital / price);
 
-  if (quantity < 1) return false;
+  if (quantity < 1) {
+    throw new Error("Insufficient virtual capital.");
+  }
 
   const margin = quantity * price;
 
+  if (paper.balance < margin) {
+    throw new Error("Insufficient virtual balance.");
+  }
+
   const sl = paper.stopLossPercent / 100;
-  const targetRate = paper.targetPercent / 100;
+  const tp = paper.targetPercent / 100;
 
-  const stopLoss =
-    side === "BUY"
-      ? price * (1 - sl)
-      : price * (1 + sl);
+  const stopLoss = side === "BUY"
+    ? price * (1 - sl)
+    : price * (1 + sl);
 
-  const target =
-    side === "BUY"
-      ? price * (1 + targetRate)
-      : price * (1 - targetRate);
+  const target = side === "BUY"
+    ? price * (1 + tp)
+    : price * (1 - tp);
 
   paper.balance -= margin;
 
@@ -237,29 +261,26 @@ function openPaperPosition(market, side, price, signalId) {
     stopLoss: Number(stopLoss.toFixed(2)),
     target: Number(target.toFixed(2)),
     entryTime: new Date().toISOString(),
-    signalId,
     status: "OPEN",
     mode: "VIRTUAL"
   };
 
-  console.log("PAPER POSITION OPENED:", market, side);
+  console.log("MANUAL PAPER POSITION:", market, side);
 
-  return true;
+  return paper.openPositions[market];
 }
 
-// ==========================================
-// LIVE PRICE
-// ==========================================
+// ======================================
+// PRICE NORMALIZATION
+// ======================================
 
 function normalizePrice(value) {
-  const number = Number(value);
+  const n = Number(value);
 
-  if (!Number.isFinite(number) || number <= 0) {
-    return null;
-  }
+  if (!Number.isFinite(n) || n <= 0) return null;
 
-  // SmartAPI index feed commonly reports price in paise.
-  return number > 100000 ? number / 100 : number;
+  // SmartAPI LTP is generally supplied in paise.
+  return n > 100000 ? n / 100 : n;
 }
 
 function extractPrice(data) {
@@ -270,33 +291,42 @@ function extractPrice(data) {
       const result = extractPrice(item);
       if (result !== null) return result;
     }
+    return null;
   }
 
-  if (typeof data === "object") {
-    const candidates = [
-      data.last_traded_price,
-      data.lastTradedPrice,
-      data.ltp,
-      data.LTP,
-      data.close
-    ];
+  if (typeof data !== "object") return null;
 
-    for (const value of candidates) {
-      const price = normalizePrice(value);
-      if (price !== null) return price;
-    }
+  const fields = [
+    data.last_traded_price,
+    data.lastTradedPrice,
+    data.ltp,
+    data.LTP,
+    data.close
+  ];
 
-    if (data.data) {
-      return extractPrice(data.data);
-    }
+  for (const value of fields) {
+    const result = normalizePrice(value);
+    if (result !== null) return result;
   }
 
-  return null;
+  return data.data ? extractPrice(data.data) : null;
+}
+
+function extractToken(data) {
+  if (!data || typeof data !== "object") return "";
+
+  const raw =
+    data.token ??
+    data.symbolToken ??
+    data.symbol_token ??
+    data.data?.token ??
+    "";
+
+  return String(raw).split("|").pop();
 }
 
 function updateLivePrice(market, price) {
-  if (!MARKETS[market]) return;
-  if (!Number.isFinite(price) || price <= 0) return;
+  if (!MARKETS[market] || !Number.isFinite(price)) return;
 
   const now = new Date().toISOString();
 
@@ -315,6 +345,9 @@ function updateLivePrice(market, price) {
     priceHistory[market].shift();
   }
 
+  lastTickAt = now;
+  tickCount++;
+
   managePaperPosition(market, price);
 
   broadcast("price", livePrices[market]);
@@ -322,9 +355,93 @@ function updateLivePrice(market, price) {
   broadcast("paper", paperSummary());
 }
 
-// ==========================================
+// ======================================
+// WEBSOCKET
+// ======================================
+
+function closeSocket() {
+  socketConnected = false;
+
+  if (webSocket) {
+    try {
+      webSocket.close();
+    } catch (_) {}
+
+    webSocket = null;
+  }
+}
+
+function connectMarketSocket(credentials) {
+  closeSocket();
+
+  webSocket = new WebSocketV2({
+    clientcode: credentials.clientId,
+    jwttoken: credentials.jwtToken,
+    apikey: credentials.apiKey,
+    feedtype: credentials.feedToken
+  });
+
+  webSocket.on("tick", data => {
+    try {
+      const packets = Array.isArray(data) ? data : [data];
+
+      for (const packet of packets) {
+        const token = extractToken(packet);
+
+        const market = Object.keys(MARKETS).find(
+          key => MARKETS[key].token === token
+        );
+
+        if (!market) continue;
+
+        const price = extractPrice(packet);
+
+        if (price !== null) {
+          updateLivePrice(market, price);
+        }
+      }
+    } catch (error) {
+      console.error("Tick processing:", error.message);
+    }
+  });
+
+  webSocket.on("error", error => {
+    socketConnected = false;
+    lastError = error?.message || String(error);
+
+    console.error("WebSocket error:", lastError);
+  });
+
+  webSocket.on("close", () => {
+    socketConnected = false;
+    console.log("WebSocket closed.");
+  });
+
+  return webSocket.connect().then(() => {
+    socketConnected = true;
+    lastError = null;
+
+    console.log("WebSocket handshake successful.");
+
+    for (const market of Object.values(MARKETS)) {
+      const request = {
+        correlationID: `aaradhya-${market.token}`,
+        action: 1,
+        mode: 1,
+        exchangeType: market.exchangeType,
+        tokens: [market.token]
+      };
+
+      webSocket.fetchData(request);
+
+      console.log("LTP subscription requested:", market.name);
+    }
+  });
+}
+
+// ======================================
 // ANGEL ONE LOGIN
-// ==========================================
+// ======================================
 
 async function loginAngelOne() {
   const apiKey = process.env.ANGEL_API_KEY;
@@ -340,62 +457,51 @@ async function loginAngelOne() {
   const totpSecret = process.env.ANGEL_TOTP_SECRET;
 
   if (!apiKey || !clientId || !password || !totpSecret) {
-    throw new Error("Angel One environment variables are missing.");
+    throw new Error("Angel One environment variables missing.");
   }
 
-  smartApi = new SmartAPI({
-    api_key: apiKey
-  });
+  closeSocket();
 
-  console.log("Angel One login started.");
+  sessionReady = false;
+
+  smartApi = new SmartAPI({ api_key: apiKey });
 
   const totp = authenticator.generate(totpSecret);
 
-  const login = await smartApi.generateSession(
+  const response = await smartApi.generateSession(
     clientId,
     password,
     totp
   );
 
-  if (!login || login.status === false || !login.data) {
-    throw new Error(login?.message || "Angel One login failed.");
+  if (
+    !response ||
+    response.status !== true ||
+    !response.data
+  ) {
+    throw new Error(
+      response?.message || "Angel One login failed."
+    );
   }
 
-  const jwtToken = login.data.jwtToken;
+  const jwtToken = response.data.jwtToken;
 
-  let feedToken =
-    login.data.feedToken ||
+  const feedToken =
+    response.data.feedToken ||
     smartApi.feedToken ||
     smartApi.feed_token;
 
-  if (!feedToken && login.data.refreshToken &&
-      typeof smartApi.generateToken === "function") {
-    const tokenResponse = await smartApi.generateToken(
-      login.data.refreshToken
-    );
-
-    feedToken =
-      tokenResponse?.data?.feedToken ||
-      smartApi.feedToken ||
-      smartApi.feed_token;
-  }
-
-  if (!jwtToken) {
-    throw new Error("JWT token missing.");
-  }
-
-  if (!feedToken) {
-    throw new Error("Feed Token missing.");
+  if (!jwtToken || !feedToken) {
+    throw new Error("JWT or Feed Token missing.");
   }
 
   sessionReady = true;
-  lastError = null;
   lastConnectionTime = new Date().toISOString();
+  lastError = null;
 
-  console.log("Angel One login successful.");
-  console.log("Feed Token received.");
+  console.log("Angel One session ready.");
 
-  connectMarketSocket({
+  await connectMarketSocket({
     clientId,
     apiKey,
     jwtToken,
@@ -405,129 +511,9 @@ async function loginAngelOne() {
   return true;
 }
 
-// ==========================================
-// WEBSOCKET
-// ==========================================
-
-function connectMarketSocket(credentials) {
-  try {
-    if (webSocket) {
-      try {
-        webSocket.close();
-      } catch (_) {}
-    }
-
-    socketConnected = false;
-
-    webSocket = new WebSocketV2({
-      clientcode: credentials.clientId,
-      jwttoken: credentials.jwtToken,
-      apikey: credentials.apiKey,
-      feedtype: credentials.feedToken
-    });
-
-    // Attach event listeners before connecting.
-    webSocket.on("tick", data => {
-      try {
-        tickCount++;
-        lastTickAt = new Date().toISOString();
-
-        console.log("MARKET TICK RECEIVED");
-
-        const token = String(
-          data?.token ||
-          data?.symbolToken ||
-          data?.symbol_token ||
-          ""
-        );
-
-        const market = Object.keys(MARKETS).find(
-          key => MARKETS[key].token === token
-        );
-
-        if (!market) {
-          console.log("Unmatched market token:", token);
-          return;
-        }
-
-        const price = extractPrice(data);
-
-        if (price === null) {
-          console.log("Price not found in tick:", market);
-          return;
-        }
-
-        console.log("LIVE PRICE:", market, price);
-
-        updateLivePrice(market, price);
-
-      } catch (error) {
-        console.error("Tick processing error:", error.message);
-      }
-    });
-
-    webSocket.on("error", error => {
-      socketConnected = false;
-      lastError = error?.message || String(error);
-
-      console.error("Market WebSocket error:", lastError);
-    });
-
-    webSocket.on("close", () => {
-      socketConnected = false;
-      console.log("Market WebSocket closed.");
-    });
-
-    webSocket.connect()
-      .then(() => {
-        socketConnected = true;
-        lastError = null;
-
-        console.log("WebSocket handshake successful.");
-
-        for (const market of Object.values(MARKETS)) {
-          const request = {
-            correlationID: `aaradhya-${market.token}`,
-            action: 1,
-            mode: 2,
-            exchangeType: market.exchangeType,
-            tokens: [market.token]
-          };
-
-          try {
-            webSocket.fetchData(request);
-
-            console.log(
-              "SUBSCRIPTION REQUEST SENT:",
-              market.name
-            );
-          } catch (error) {
-            console.error(
-              "Subscription error:",
-              market.name,
-              error.message
-            );
-          }
-        }
-      })
-      .catch(error => {
-        socketConnected = false;
-        lastError = error?.message || String(error);
-
-        console.error("WebSocket connection error:", lastError);
-      });
-
-  } catch (error) {
-    socketConnected = false;
-    lastError = error.message;
-
-    console.error("WebSocket setup error:", error.message);
-  }
-}
-
-// ==========================================
+// ======================================
 // CANDLE DATA
-// ==========================================
+// ======================================
 
 const candleCache = {};
 const candleCooldown = {};
@@ -535,13 +521,24 @@ const candleCooldown = {};
 let candleQueue = Promise.resolve();
 let lastCandleRequest = 0;
 
-function formatDate(date) {
-  const pad = number => String(number).padStart(2, "0");
+function formatDateIST(date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
 
-  return (
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
-    `${pad(date.getHours())}:${pad(date.getMinutes())}`
-  );
+  const p = {};
+
+  for (const item of parts) {
+    p[item.type] = item.value;
+  }
+
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
 async function getCandles(market, interval) {
@@ -550,18 +547,20 @@ async function getCandles(market, interval) {
   }
 
   if (!sessionReady || !smartApi) {
-    throw new Error("Angel One session is not ready.");
+    throw new Error("Angel One session not ready.");
   }
 
-  const cacheKey = `${market}_${interval}`;
-  const cached = candleCache[cacheKey];
+  const key = `${market}_${interval}`;
 
-  if (cached && Date.now() - cached.time < 55000) {
-    return cached.data;
+  if (
+    candleCache[key] &&
+    Date.now() - candleCache[key].time < 55000
+  ) {
+    return candleCache[key].data;
   }
 
-  if (candleCooldown[market] && Date.now() < candleCooldown[market]) {
-    throw new Error("Candle API cooling down. Try again later.");
+  if (candleCooldown[market] > Date.now()) {
+    throw new Error("Candle API cooling down.");
   }
 
   const task = async () => {
@@ -577,34 +576,38 @@ async function getCandles(market, interval) {
     lastCandleRequest = Date.now();
 
     const now = new Date();
-    const from = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);
+    const from = new Date(
+      now.getTime() - 5 * 24 * 60 * 60 * 1000
+    );
 
     const params = {
       exchange: MARKETS[market].exchange,
       symboltoken: MARKETS[market].token,
       interval,
-      fromdate: formatDate(from),
-      todate: formatDate(now)
+      fromdate: formatDateIST(from),
+      todate: formatDateIST(now)
     };
 
     const response = await smartApi.getCandleData(params);
 
-    if (!response || response.status === false) {
+    if (!response || response.status !== true) {
       if (
         response?.errorcode === "AG8001" ||
         response?.statusCode === 403
       ) {
-        candleCooldown[market] = Date.now() + 5 * 60 * 1000;
+        candleCooldown[market] = Date.now() + 300000;
       }
 
       throw new Error(
-        response?.message || "Candle data request failed."
+        response?.message || "Candle API request failed."
       );
     }
 
-    const rows = response.data || [];
+    const rows = Array.isArray(response.data)
+      ? response.data
+      : [];
 
-    candleCache[cacheKey] = {
+    candleCache[key] = {
       time: Date.now(),
       data: rows
     };
@@ -618,9 +621,9 @@ async function getCandles(market, interval) {
   return result;
 }
 
-// ==========================================
-// HEALTH
-// ==========================================
+// ======================================
+// HEALTH AND STATUS
+// ======================================
 
 app.get("/api/health", (req, res) => {
   res.json({
@@ -632,41 +635,43 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// ==========================================
-// STATUS
-// ==========================================
-
 app.get("/api/status", (req, res) => {
+  const tickAge = lastTickAt
+    ? Date.now() - Date.parse(lastTickAt)
+    : null;
+
   res.json({
     app: "AARADHYA TRADING BOT",
     sessionReady,
     socketConnected,
+    marketFeedHealthy:
+      socketConnected &&
+      tickAge !== null &&
+      tickAge < 30000,
     lastConnectionTime,
     lastTickAt,
+    tickAgeMs: tickAge,
     tickCount,
     lastError,
-    realOrdersEnabled: REAL_ORDERS_ENABLED,
+    realOrdersEnabled: false,
     mode: "PAPER_ONLY",
     markets: livePrices
   });
 });
 
-// ==========================================
-// MARKETS
-// ==========================================
-
 app.get("/api/markets", (req, res) => {
   res.json(MARKETS);
 });
 
-// ==========================================
-// LIVE STREAM
-// ==========================================
+// ======================================
+// SERVER SENT EVENTS
+// ======================================
 
 app.get("/api/live-stream", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
 
   res.flushHeaders?.();
 
@@ -692,9 +697,20 @@ app.get("/api/live-stream", (req, res) => {
   });
 });
 
-// ==========================================
+// SSE heartbeat
+setInterval(() => {
+  for (const client of sseClients) {
+    try {
+      client.write(": heartbeat\n\n");
+    } catch (_) {
+      sseClients.delete(client);
+    }
+  }
+}, 20000);
+
+// ======================================
 // CANDLES API
-// ==========================================
+// ======================================
 
 app.get("/api/candles", async (req, res) => {
   try {
@@ -706,7 +722,7 @@ app.get("/api/candles", async (req, res) => {
       req.query.interval || "ONE_MINUTE"
     ).toUpperCase();
 
-    const allowedIntervals = [
+    const allowed = [
       "ONE_MINUTE",
       "THREE_MINUTE",
       "FIVE_MINUTE",
@@ -716,55 +732,49 @@ app.get("/api/candles", async (req, res) => {
       "ONE_HOUR"
     ];
 
-    if (!allowedIntervals.includes(interval)) {
+    if (!allowed.includes(interval)) {
       return res.status(400).json({
-        error: "Invalid candle interval."
+        error: "Invalid interval."
       });
     }
 
     const candles = await getCandles(market, interval);
 
-    res.json({
-      market,
-      interval,
-      candles
-    });
+    res.json({ market, interval, candles });
 
   } catch (error) {
-    res.status(500).json({
-      error: error.message
-    });
+    res.status(503).json({ error: error.message });
   }
 });
 
-// ==========================================
+// ======================================
 // PAPER STATUS
-// ==========================================
+// ======================================
 
 app.get("/api/paper/status", (req, res) => {
   res.json(paperSummary());
 });
 
-// ==========================================
-// PAPER START
-// ==========================================
+// ======================================
+// PAPER START / STOP
+// ======================================
 
 app.post("/api/paper/start", (req, res) => {
+  if (paper.emergencyStop) {
+    return res.status(403).json({
+      error: "Reset Emergency Stop first."
+    });
+  }
+
   paper.enabled = true;
-  paper.emergencyStop = false;
 
   broadcast("paper", paperSummary());
 
   res.json({
     ok: true,
-    message: "Virtual demo enabled.",
     paper: paperSummary()
   });
 });
-
-// ==========================================
-// PAPER STOP
-// ==========================================
 
 app.post("/api/paper/stop", (req, res) => {
   paper.enabled = false;
@@ -773,144 +783,67 @@ app.post("/api/paper/stop", (req, res) => {
 
   res.json({
     ok: true,
-    message: "Virtual demo stopped.",
     paper: paperSummary()
   });
 });
 
-// ==========================================
-// EMERGENCY STOP
-// ==========================================
+// ======================================
+// MANUAL PAPER OPEN
+// NO AUTOMATIC SIGNAL TRADING
+// ======================================
 
-app.post("/api/paper/emergency-stop", (req, res) => {
-  paper.enabled = false;
-  paper.emergencyStop = true;
+app.post("/api/paper/open", (req, res) => {
+  try {
+    const market = String(req.body.market || "").toUpperCase();
+    const side = String(req.body.side || "").toUpperCase();
 
-  for (const market of Object.keys(paper.openPositions)) {
     const price = livePrices[market]?.price;
 
-    if (Number.isFinite(price)) {
-      closePaperPosition(market, price, "EMERGENCY STOP");
+    if (!Number.isFinite(price)) {
+      return res.status(503).json({
+        error: "Live price unavailable."
+      });
     }
-  }
 
-  broadcast("paper", paperSummary());
+    const position = openPaperPosition(market, side, price);
 
-  res.json({
-    ok: true,
-    message: "Emergency stop activated.",
-    paper: paperSummary()
-  });
-});
+    broadcast("paper", paperSummary());
 
-app.post("/api/paper/reset-emergency", (req, res) => {
-  paper.emergencyStop = false;
-
-  broadcast("paper", paperSummary());
-
-  res.json({
-    ok: true,
-    paper: paperSummary()
-  });
-});
-
-// ==========================================
-// PAPER SIGNAL
-// ==========================================
-
-app.post("/api/paper/signal", (req, res) => {
-  const market = String(req.body.market || "").toUpperCase();
-  const side = String(req.body.side || "").toUpperCase();
-  const signalId = String(req.body.signalId || "");
-
-  if (!MARKETS[market]) {
-    return res.status(400).json({
-      error: "Invalid market."
-    });
-  }
-
-  if (!["BUY", "SELL"].includes(side)) {
-    return res.status(400).json({
-      error: "Invalid signal."
-    });
-  }
-
-  if (!signalId || signalId.length > 100) {
-    return res.status(400).json({
-      error: "Invalid signal ID."
-    });
-  }
-
-  if (paper.lastSignal[market] === signalId) {
-    return res.json({
+    res.json({
       ok: true,
-      message: "Duplicate signal ignored.",
+      position,
       paper: paperSummary()
     });
+
+  } catch (error) {
+    res.status(400).json({ error: error.message });
   }
+});
 
-  paper.lastSignal[market] = signalId;
-
-  if (!paper.enabled || paper.emergencyStop) {
-    return res.json({
-      ok: false,
-      message: "Virtual demo is OFF.",
-      paper: paperSummary()
-    });
-  }
-
-  const price = livePrices[market]?.price;
-
-  if (!Number.isFinite(price)) {
-    return res.status(503).json({
-      error: "Waiting for live price."
-    });
-  }
-
-  if (paper.openPositions[market]) {
-    return res.json({
-      ok: false,
-      message: "Virtual position already exists.",
-      paper: paperSummary()
-    });
-  }
-
-  const opened = openPaperPosition(
-    market,
-    side,
-    price,
-    signalId
-  );
-
-  broadcast("paper", paperSummary());
-
-  res.json({
-    ok: opened,
-    message: opened
-      ? "Virtual position opened."
-      : "Virtual position not opened.",
-    paper: paperSummary()
+// Block old automatic signal endpoint.
+app.post("/api/paper/signal", (req, res) => {
+  res.status(403).json({
+    ok: false,
+    message: "Automatic signal trading is disabled."
   });
 });
 
-// ==========================================
-// MANUAL VIRTUAL CLOSE
-// ==========================================
+// ======================================
+// MANUAL CLOSE
+// ======================================
 
 app.post("/api/paper/close", (req, res) => {
   const market = String(req.body.market || "").toUpperCase();
 
   if (!MARKETS[market]) {
-    return res.status(400).json({
-      error: "Invalid market."
-    });
+    return res.status(400).json({ error: "Invalid market." });
   }
 
   const price = livePrices[market]?.price;
 
   if (!Number.isFinite(price)) {
     return res.status(503).json({
-      error: "No live price available."
+      error: "Live price unavailable."
     });
   }
 
@@ -929,9 +862,44 @@ app.post("/api/paper/close", (req, res) => {
   });
 });
 
-// ==========================================
+// ======================================
+// EMERGENCY STOP
+// ======================================
+
+app.post("/api/paper/emergency-stop", (req, res) => {
+  paper.enabled = false;
+  paper.emergencyStop = true;
+
+  for (const market of Object.keys(paper.openPositions)) {
+    const price = livePrices[market]?.price;
+
+    if (Number.isFinite(price)) {
+      closePaperPosition(market, price, "EMERGENCY STOP");
+    }
+  }
+
+  broadcast("paper", paperSummary());
+
+  res.json({
+    ok: true,
+    paper: paperSummary()
+  });
+});
+
+app.post("/api/paper/reset-emergency", (req, res) => {
+  paper.emergencyStop = false;
+
+  broadcast("paper", paperSummary());
+
+  res.json({
+    ok: true,
+    paper: paperSummary()
+  });
+});
+
+// ======================================
 // PAPER SETTINGS
-// ==========================================
+// ======================================
 
 app.post("/api/paper/settings", (req, res) => {
   const sl = Number(req.body.stopLossPercent);
@@ -940,13 +908,11 @@ app.post("/api/paper/settings", (req, res) => {
   if (
     !Number.isFinite(sl) ||
     !Number.isFinite(target) ||
-    sl < 0.1 ||
-    sl > 5 ||
-    target < 0.1 ||
-    target > 10
+    sl < 0.1 || sl > 5 ||
+    target < 0.1 || target > 10
   ) {
     return res.status(400).json({
-      error: "Invalid demo settings."
+      error: "Invalid risk settings."
     });
   }
 
@@ -961,34 +927,33 @@ app.post("/api/paper/settings", (req, res) => {
   });
 });
 
-// ==========================================
+// ======================================
 // RECONNECT
-// ==========================================
+// ======================================
 
 app.post("/api/reconnect", async (req, res) => {
   if (reconnecting) {
     return res.status(409).json({
-      error: "Reconnect already in progress."
+      error: "Reconnect already running."
     });
   }
 
   reconnecting = true;
 
   try {
-    socketConnected = false;
-    sessionReady = false;
-
     await loginAngelOne();
 
     res.json({
       ok: true,
-      message: "Reconnect started."
+      message: "WebSocket reconnect requested."
     });
 
   } catch (error) {
+    sessionReady = false;
+    socketConnected = false;
     lastError = error.message;
 
-    res.status(500).json({
+    res.status(503).json({
       ok: false,
       error: error.message
     });
@@ -998,35 +963,35 @@ app.post("/api/reconnect", async (req, res) => {
   }
 });
 
-// ==========================================
-// BLOCK ALL REAL ORDERS
-// ==========================================
+// ======================================
+// REAL ORDERS PERMANENTLY BLOCKED
+// ======================================
 
 app.use("/api/order", (req, res) => {
   res.status(403).json({
     ok: false,
     realOrdersEnabled: false,
-    message: "Real-money orders are permanently disabled."
+    message: "Real-money orders disabled."
   });
 });
 
-// ==========================================
-// FRONTEND
-// ==========================================
+// ======================================
+// FRONTEND FALLBACK
+// ======================================
 
-app.get("*", (req, res) => {
+app.get(/.*/, (req, res) => {
   res.sendFile(
     path.join(__dirname, "public", "index.html")
   );
 });
 
-// ==========================================
-// SERVER START
-// ==========================================
+// ======================================
+// START SERVER
+// ======================================
 
 const server = app.listen(PORT, () => {
   console.log(
-    `AARADHYA TRADING BOT running on port ${PORT}`
+    `AARADHYA TRADING BOT running on ${PORT}`
   );
 
   loginAngelOne().catch(error => {
@@ -1034,26 +999,22 @@ const server = app.listen(PORT, () => {
     socketConnected = false;
     lastError = error.message;
 
-    console.error("Angel One startup error:", error.message);
+    console.error("Angel One startup:", error.message);
   });
 });
 
-// ==========================================
+// ======================================
 // SHUTDOWN
-// ==========================================
+// ======================================
 
 function shutdown() {
-  console.log("Shutting down...");
+  console.log("Server shutting down.");
 
   paper.enabled = false;
 
-  try {
-    if (webSocket) webSocket.close();
-  } catch (_) {}
+  closeSocket();
 
-  server.close(() => {
-    process.exit(0);
-  });
+  server.close(() => process.exit(0));
 }
 
 process.on("SIGTERM", shutdown);
