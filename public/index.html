@@ -3,104 +3,343 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080d1c">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b1220">
 <title>AARADHYA TRADING BOT V15</title>
 
-<script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
-
 <style>
-:root{
-  --bg:#080d1c;
-  --panel:#111a2d;
-  --panel2:#17233a;
-  --text:#edf3ff;
-  --muted:#8fa2c3;
-  --green:#19d49a;
-  --red:#ff5c73;
-  --blue:#54a5ff;
-  --border:#263653;
+:root {
+  --bg:#080e1b;
+  --panel:#111b2e;
+  --card:#0d1729;
+  --border:#263650;
+  --text:#e7edf8;
+  --muted:#8493aa;
+  --green:#16d6a0;
+  --red:#ff647c;
+  --blue:#3988e8;
+  --yellow:#f6c453;
 }
-*{box-sizing:border-box}
-body{
+
+* {
+  box-sizing:border-box;
   margin:0;
+  padding:0;
+}
+
+body {
   background:var(--bg);
   color:var(--text);
-  font-family:Arial,sans-serif;
+  font-family:Arial, sans-serif;
+  min-height:100vh;
 }
-header{
-  padding:18px;
-  background:#0d1629;
+
+header {
+  padding:18px 22px;
+  background:#101a2c;
   border-bottom:1px solid var(--border);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:14px;
 }
-h1{font-size:21px;margin:0}
-.subtitle{font-size:12px;color:var(--muted);margin-top:6px}
-.container{max-width:1200px;margin:auto;padding:14px}
-.grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+
+.logo {
+  font-size:21px;
+  font-weight:900;
+  letter-spacing:1px;
+}
+
+.logo span {
+  color:var(--green);
+}
+
+.status {
+  display:flex;
   gap:12px;
+  flex-wrap:wrap;
+  align-items:center;
+  font-size:12px;
+  color:var(--muted);
 }
-.card{
+
+.dot {
+  display:inline-block;
+  width:8px;
+  height:8px;
+  background:#68758b;
+  border-radius:50%;
+  margin-right:5px;
+}
+
+.dot.on { background:var(--green); }
+.dot.off { background:var(--red); }
+
+.container {
+  width:100%;
+  max-width:1500px;
+  margin:auto;
+  padding:20px;
+}
+
+.section-title {
+  font-size:18px;
+  font-weight:800;
+  margin:15px 0;
+  letter-spacing:.5px;
+}
+
+.market-grid {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:16px;
+}
+
+.market-card {
   background:var(--panel);
   border:1px solid var(--border);
-  border-radius:13px;
-  padding:15px;
-  margin-bottom:13px;
+  border-radius:16px;
+  padding:22px;
+  min-width:0;
 }
-.card h2{font-size:15px;margin:0 0 12px}
-.symbol{font-size:13px;color:var(--muted)}
-.price{font-size:27px;font-weight:bold;margin:9px 0}
-.green{color:var(--green)}
-.red{color:var(--red)}
-.muted{color:var(--muted)}
-.small{font-size:12px;color:var(--muted);line-height:1.7}
-.metric{
+
+.market-card.active {
+  border-color:#438fe5;
+  background:#12233d;
+}
+
+.market-name {
+  color:#a9b8ce;
+  font-size:15px;
+  font-weight:bold;
+}
+
+.market-price {
+  font-size:clamp(23px,4vw,34px);
+  font-weight:900;
+  margin:13px 0 8px;
+  overflow-wrap:anywhere;
+}
+
+.market-change {
+  font-size:14px;
+  font-weight:bold;
+}
+
+.green { color:var(--green); }
+.red { color:var(--red); }
+.muted { color:var(--muted); }
+
+.panel {
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:16px;
+  padding:20px;
+  margin-top:20px;
+  min-width:0;
+}
+
+.chart-header {
   display:flex;
   justify-content:space-between;
-  padding:8px 0;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  margin-bottom:18px;
+}
+
+.chart-buttons {
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+}
+
+button, select, input {
+  font-family:inherit;
+}
+
+.chart-btn {
+  background:#1a2a43;
+  border:1px solid #304765;
+  color:#c6d2e5;
+  padding:12px 17px;
+  border-radius:10px;
+  font-weight:bold;
+  cursor:pointer;
+}
+
+.chart-btn.active {
+  background:#20558d;
+  border-color:#429af5;
+  color:white;
+}
+
+.chart-wrap {
+  width:100%;
+  height:410px;
+  position:relative;
+  background:#0c1628;
+  border-radius:10px;
+  overflow:hidden;
+}
+
+canvas {
+  width:100%;
+  height:100%;
+  display:block;
+}
+
+.chart-info {
+  margin-top:12px;
+  display:flex;
+  gap:18px;
+  flex-wrap:wrap;
+  font-size:12px;
+  color:var(--muted);
+}
+
+.two-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:18px;
+  margin-top:20px;
+}
+
+.option-card {
+  background:var(--card);
+  border:1px solid var(--border);
+  padding:16px;
+  border-radius:12px;
+  margin-top:12px;
+}
+
+.option-card h3 {
+  margin-bottom:10px;
+}
+
+.option-price {
+  font-size:24px;
+  font-weight:bold;
+  margin:8px 0;
+}
+
+.form-group {
+  margin:14px 0;
+}
+
+label {
+  display:block;
+  color:#aab8cc;
+  font-size:13px;
+  margin-bottom:8px;
+}
+
+input, select {
+  width:100%;
+  background:#0b1425;
+  color:white;
+  border:1px solid #30415c;
+  padding:13px;
+  border-radius:9px;
+  outline:none;
+}
+
+.action-btn {
+  width:100%;
+  border:0;
+  border-radius:9px;
+  padding:14px;
+  color:white;
+  font-weight:bold;
+  font-size:15px;
+  cursor:pointer;
+  margin-top:10px;
+}
+
+.buy-btn { background:#087f61; }
+.sell-btn { background:#a32d45; }
+.refresh-btn { background:#20558d; }
+
+.action-btn:disabled {
+  opacity:.5;
+  cursor:not-allowed;
+}
+
+.table-wrap {
+  overflow-x:auto;
+  width:100%;
+}
+
+table {
+  width:100%;
+  border-collapse:collapse;
+  min-width:520px;
+}
+
+th,td {
+  padding:14px 12px;
+  text-align:left;
   border-bottom:1px solid var(--border);
   font-size:13px;
 }
-.metric:last-child{border:0}
-.badge{
-  display:inline-block;
-  padding:5px 9px;
-  border-radius:20px;
-  background:#24334d;
-  font-size:11px;
+
+th {
+  color:#93a5be;
+  font-weight:bold;
 }
-button,select,input{
-  background:var(--panel2);
-  color:var(--text);
+
+.empty {
+  text-align:center;
+  padding:25px;
+  color:var(--muted);
+}
+
+.stat-grid {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin-top:15px;
+}
+
+.stat {
+  background:var(--card);
+  padding:15px;
+  border-radius:10px;
   border:1px solid var(--border);
-  border-radius:8px;
-  padding:10px;
+}
+
+.stat strong {
+  display:block;
+  font-size:21px;
+  margin-top:9px;
+}
+
+.notice {
+  padding:13px;
+  background:#142b27;
+  border:1px solid #24654f;
+  border-radius:10px;
+  color:#70e3b8;
   font-size:13px;
+  margin-top:15px;
 }
-button{cursor:pointer}
-button.primary{background:#176bd0;border:0}
-button.buy{background:#087e5c;border:0}
-button.sell{background:#b42f49;border:0}
-button:disabled{opacity:.5;cursor:not-allowed}
-input,select{width:100%;margin:5px 0 10px}
-label{font-size:12px;color:var(--muted)}
-#chart{height:350px;width:100%}
-.chart-controls{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
-table{width:100%;border-collapse:collapse;font-size:12px}
-th,td{padding:10px 7px;text-align:left;border-bottom:1px solid var(--border)}
-th{color:var(--muted)}
-.status-dot{
- display:inline-block;width:8px;height:8px;
- border-radius:50%;background:var(--red);margin-right:5px
+
+footer {
+  text-align:center;
+  padding:25px;
+  color:var(--muted);
+  font-size:12px;
 }
-.status-dot.on{background:var(--green)}
-.signal{font-size:18px;font-weight:bold}
-.footer{text-align:center;padding:20px;color:var(--muted);font-size:11px}
-@media(max-width:500px){
- .container{padding:9px}
- #chart{height:280px}
- .price{font-size:23px}
+
+@media(max-width:700px) {
+  .container { padding:12px; }
+  .market-grid { grid-template-columns:1fr; }
+  .two-grid { grid-template-columns:1fr; }
+  .chart-wrap { height:330px; }
+  .market-card { padding:17px; }
+  .stat-grid { grid-template-columns:1fr 1fr; }
+  header { padding:15px; }
 }
 </style>
 </head>
@@ -108,222 +347,242 @@ th{color:var(--muted)}
 <body>
 
 <header>
-  <h1>AARADHYA TRADING BOT V15</h1>
-  <div class="subtitle">Angel One Market Monitor | Paper Trading Only</div>
-  <div style="margin-top:12px">
-    <span class="badge" id="connection">CONNECTING</span>
-    <span class="badge" id="marketState">MARKET CHECKING</span>
+  <div class="logo">AARADHYA <span>TRADING BOT</span></div>
+
+  <div class="status">
+    <span><i class="dot" id="angelDot"></i> ANGEL API</span>
+    <span><i class="dot" id="socketDot"></i> WEBSOCKET</span>
+    <span><i class="dot" id="tickDot"></i> LIVE TICK</span>
+    <span id="mode">PAPER MODE</span>
   </div>
 </header>
 
 <main class="container">
 
-<section class="grid">
-  <div class="card">
-    <div class="symbol">NIFTY 50</div>
-    <div class="price" id="NIFTY-price">--</div>
-    <div id="NIFTY-change" class="small">Waiting for data</div>
-    <div class="metric"><span>Today's Close</span><b id="NIFTY-close">--</b></div>
-    <div class="metric"><span>Previous Close</span><b id="NIFTY-prev">--</b></div>
-    <div class="small" id="NIFTY-time">No update</div>
-  </div>
+  <div class="section-title">MARKET WATCH</div>
 
-  <div class="card">
-    <div class="symbol">BANK NIFTY</div>
-    <div class="price" id="BANKNIFTY-price">--</div>
-    <div id="BANKNIFTY-change" class="small">Waiting for data</div>
-    <div class="metric"><span>Today's Close</span><b id="BANKNIFTY-close">--</b></div>
-    <div class="metric"><span>Previous Close</span><b id="BANKNIFTY-prev">--</b></div>
-    <div class="small" id="BANKNIFTY-time">No update</div>
-  </div>
+  <div class="market-grid">
 
-  <div class="card">
-    <div class="symbol">SENSEX</div>
-    <div class="price" id="SENSEX-price">--</div>
-    <div id="SENSEX-change" class="small">Waiting for data</div>
-    <div class="metric"><span>Today's Close</span><b id="SENSEX-close">--</b></div>
-    <div class="metric"><span>Previous Close</span><b id="SENSEX-prev">--</b></div>
-    <div class="small" id="SENSEX-time">No update</div>
-  </div>
-</section>
-
-<section class="card">
-  <h2>Live Market Chart</h2>
-
-  <div class="chart-controls">
-    <select id="chartSymbol">
-      <option value="NIFTY">NIFTY</option>
-      <option value="BANKNIFTY">BANKNIFTY</option>
-      <option value="SENSEX">SENSEX</option>
-    </select>
-
-    <select id="chartInterval">
-      <option value="ONE_MINUTE">1 Minute</option>
-      <option value="THREE_MINUTE">3 Minute</option>
-      <option value="FIVE_MINUTE" selected>5 Minute</option>
-      <option value="FIFTEEN_MINUTE">15 Minute</option>
-      <option value="THIRTY_MINUTE">30 Minute</option>
-      <option value="ONE_HOUR">1 Hour</option>
-      <option value="ONE_DAY">1 Day</option>
-    </select>
-
-    <button class="primary" id="loadChart">Load Chart</button>
-  </div>
-
-  <div id="chart"></div>
-  <div class="small" id="chartStatus">Loading candles...</div>
-</section>
-
-<section class="card">
-  <h2>ATM Option Premium Monitor</h2>
-  <div class="small">Nearest available expiry and ATM strike</div>
-
-  <div style="overflow-x:auto">
-  <table>
-    <thead>
-      <tr>
-        <th>INDEX</th>
-        <th>STRIKE</th>
-        <th>EXPIRY</th>
-        <th>CE PREMIUM</th>
-        <th>PE PREMIUM</th>
-      </tr>
-    </thead>
-    <tbody id="optionTable">
-      <tr><td colspan="5">Waiting for option data...</td></tr>
-    </tbody>
-  </table>
-  </div>
-</section>
-
-<section class="card">
-  <h2>Technical Indicators</h2>
-  <select id="indicatorSymbol">
-    <option>NIFTY</option>
-    <option>BANKNIFTY</option>
-    <option>SENSEX</option>
-  </select>
-  <div id="indicators">
-    <div class="metric"><span>EMA 9</span><b>--</b></div>
-  </div>
-  <div class="metric"><span>Overall Signal</span><b id="overallSignal">WAITING</b></div>
-</section>
-
-<section class="card">
-  <h2>Paper Trading</h2>
-  <div class="grid">
-    <div>
-      <div class="small">Available Paper Balance</div>
-      <div class="price" id="paperBalance">₹100,000</div>
+    <div class="market-card active">
+      <div class="market-name">NIFTY 50</div>
+      <div class="market-price" id="niftyPrice">--</div>
+      <div class="market-change muted" id="niftyChange">Waiting for data</div>
     </div>
-    <div>
-      <div class="small">Unrealized P&L</div>
-      <div class="price" id="paperPnL">₹0</div>
+
+    <div class="market-card">
+      <div class="market-name">BANK NIFTY</div>
+      <div class="market-price" id="bankPrice">--</div>
+      <div class="market-change muted" id="bankChange">Waiting for data</div>
     </div>
+
+    <div class="market-card">
+      <div class="market-name">SENSEX</div>
+      <div class="market-price" id="sensexPrice">--</div>
+      <div class="market-change muted" id="sensexChange">Waiting for data</div>
+    </div>
+
   </div>
 
-  <label>Index</label>
-  <select id="tradeSymbol">
-    <option>NIFTY</option>
-    <option>BANKNIFTY</option>
-    <option>SENSEX</option>
-  </select>
+  <section class="panel">
 
-  <label>Option Side</label>
-  <select id="tradeSide">
-    <option>CE</option>
-    <option>PE</option>
-  </select>
+    <div class="chart-header">
+      <div>
+        <div class="section-title">LIVE MARKET CHART</div>
+        <div class="muted" style="font-size:13px">
+          Market data · Candlestick view
+        </div>
+      </div>
 
-  <label>Quantity</label>
-  <input type="number" id="tradeQuantity" value="1" min="1" max="10000">
+      <div class="chart-buttons">
+        <button class="chart-btn active" data-interval="1m">1 MIN</button>
+        <button class="chart-btn" data-interval="5m">5 MIN</button>
+        <button class="chart-btn" data-interval="15m">15 MIN</button>
+        <button class="chart-btn" data-interval="1h">1 HOUR</button>
+        <button class="chart-btn" id="refreshChart">REFRESH</button>
+      </div>
+    </div>
 
-  <button class="buy" id="paperBuy">PAPER BUY</button>
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+    </div>
 
-  <div class="small" id="tradeMessage"></div>
-</section>
+    <div class="chart-info">
+      <span id="chartSymbol">NIFTY</span>
+      <span id="chartPrice">Price: --</span>
+      <span id="candleStatus">Waiting for candles</span>
+    </div>
 
-<section class="card">
-  <h2>Open Paper Positions</h2>
-  <div style="overflow-x:auto">
-  <table>
-    <thead>
-      <tr>
-        <th>INDEX</th><th>OPTION</th><th>QTY</th>
-        <th>ENTRY</th><th>LTP</th><th>P&L</th><th>ACTION</th>
-      </tr>
-    </thead>
-    <tbody id="positionsTable">
-      <tr><td colspan="7">No open positions</td></tr>
-    </tbody>
-  </table>
+  </section>
+
+  <div class="two-grid">
+
+    <section class="panel">
+      <div class="section-title">OPTION CHAIN</div>
+
+      <div class="option-card">
+        <h3 class="green">CALL OPTION (CE)</h3>
+        <div class="muted" id="ceSymbol">Contract: --</div>
+        <div class="option-price" id="cePrice">--</div>
+        <div class="muted" id="ceLot">Lot Size: --</div>
+      </div>
+
+      <div class="option-card">
+        <h3 class="red">PUT OPTION (PE)</h3>
+        <div class="muted" id="peSymbol">Contract: --</div>
+        <div class="option-price" id="pePrice">--</div>
+        <div class="muted" id="peLot">Lot Size: --</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="section-title">PAPER TRADING</div>
+
+      <div class="notice">
+        PAPER TRADING ONLY — REAL ORDERS DISABLED
+      </div>
+
+      <div class="form-group">
+        <label>Trading Symbol</label>
+        <select id="tradeSymbol">
+          <option value="NIFTY">NIFTY</option>
+          <option value="BANKNIFTY">BANK NIFTY</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Option Side</label>
+        <select id="tradeSide">
+          <option value="CE">CALL (CE)</option>
+          <option value="PE">PUT (PE)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Quantity</label>
+        <input type="number" id="quantity" min="1" step="1" value="1">
+      </div>
+
+      <button class="action-btn buy-btn" id="buyBtn">
+        PAPER BUY
+      </button>
+
+      <div id="tradeMessage" class="muted" style="margin-top:12px;font-size:13px"></div>
+    </section>
+
   </div>
-</section>
 
-<section class="card">
-  <h2>Paper Trade History</h2>
-  <div style="overflow-x:auto">
-  <table>
-    <thead>
-      <tr><th>TYPE</th><th>INDEX</th><th>OPTION</th><th>QTY</th><th>PRICE</th><th>P&L</th></tr>
-    </thead>
-    <tbody id="historyTable">
-      <tr><td colspan="6">No trades yet</td></tr>
-    </tbody>
-  </table>
-  </div>
-</section>
+  <section class="panel">
+    <div class="section-title">MARKET INDICATORS</div>
 
-<section class="card">
-  <h2>System Health</h2>
-  <div class="metric"><span>Angel One Login</span><b id="angelStatus">Checking</b></div>
-  <div class="metric"><span>WebSocket</span><b id="wsStatus">Checking</b></div>
-  <div class="metric"><span>Live Tick Received</span><b id="tickStatus">Waiting</b></div>
-  <div class="metric"><span>Instrument Master</span><b id="masterStatus">Checking</b></div>
-  <div class="metric"><span>Trading Mode</span><b class="green">PAPER ONLY</b></div>
-  <div class="metric"><span>Real Orders</span><b class="red">DISABLED</b></div>
-  <button class="primary" id="reconnect">Reconnect Angel One</button>
-  <div class="small" id="systemTime"></div>
-</section>
+    <div class="stat-grid">
+      <div class="stat">
+        <span class="muted">RSI</span>
+        <strong id="rsi">--</strong>
+      </div>
+      <div class="stat">
+        <span class="muted">VWAP</span>
+        <strong id="vwap">--</strong>
+      </div>
+      <div class="stat">
+        <span class="muted">EMA</span>
+        <strong id="ema">--</strong>
+      </div>
+    </div>
+  </section>
 
-<div class="footer">
-  AARADHYA TRADING BOT V15<br>
-  Paper trading simulation. Not a financial recommendation.
-</div>
+  <section class="panel">
+    <div class="chart-header">
+      <div class="section-title">OPEN POSITIONS</div>
+      <button class="chart-btn" id="refreshPaper">REFRESH</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>SYMBOL</th>
+            <th>SIDE</th>
+            <th>QUANTITY</th>
+            <th>ENTRY</th>
+            <th>ACTION</th>
+          </tr>
+        </thead>
+        <tbody id="positions">
+          <tr><td colspan="5" class="empty">Loading positions...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="section-title">TRADE HISTORY</div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>SYMBOL</th>
+            <th>SIDE</th>
+            <th>QUANTITY</th>
+            <th>ENTRY</th>
+            <th>STATUS</th>
+          </tr>
+        </thead>
+        <tbody id="history">
+          <tr><td colspan="5" class="empty">Loading history...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
 
 </main>
+
+<footer>
+  AARADHYA TRADING BOT V15 · PAPER TRADING ONLY
+  <br><br>
+  Live market values are shown only when received from the backend.
+</footer>
 
 <script>
 "use strict";
 
 const $ = id => document.getElementById(id);
 
-let chart = null;
-let candleSeries = null;
-let eventStream = null;
-let lastStatus = null;
-let lastMarket = null;
+const state = {
+  interval: "1m",
+  symbol: "NIFTY",
+  candles: [],
+  markets: {},
+  options: {},
+  paper: {},
+  indicators: {},
+  stream: null,
+  busy: false
+};
 
-function money(value) {
-  return Number(value || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
+function number(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
-function formatTime(value) {
-  if (!value) return "No update";
+function format(value) {
+  const n = number(value);
+  return n === null ? "--" :
+    n.toLocaleString("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+}
 
-  return new Date(value).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit"
-  });
+function showMessage(message, error = false) {
+  $("tradeMessage").textContent = message;
+  $("tradeMessage").style.color = error ? "#ff647c" : "#16d6a0";
 }
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
+    cache: "no-store",
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -331,406 +590,588 @@ async function api(url, options = {}) {
     }
   });
 
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.error || "API request failed");
+    throw new Error(data.message || data.error || `HTTP ${response.status}`);
   }
 
   return data;
 }
 
-function updateMarket(markets) {
-  if (!markets) return;
-
-  for (const symbol of ["NIFTY", "BANKNIFTY", "SENSEX"]) {
-    const item = markets[symbol];
-    if (!item) continue;
-
-    $(symbol + "-price").textContent =
-      item.price > 0 ? money(item.price) : "--";
-
-    const change = Number(item.change || 0);
-    const percent = Number(item.changePercent || 0);
-
-    const changeEl = $(symbol + "-change");
-
-    changeEl.textContent =
-      item.price > 0
-        ? `${change >= 0 ? "+" : ""}${money(change)} (${percent.toFixed(2)}%)`
-        : "Waiting for market data";
-
-    changeEl.className =
-      change > 0 ? "green" :
-      change < 0 ? "red" : "small";
-
-    $(symbol + "-prev").textContent =
-      item.previousPrice > 0
-        ? money(item.previousPrice)
-        : "--";
-
-    $(symbol + "-close").textContent =
-      item.officialClose > 0
-        ? money(item.officialClose)
-        : "--";
-
-    $(symbol + "-time").textContent =
-      `${item.source || "WAITING"} | ${formatTime(item.updatedAt)}`;
-  }
-
-  lastMarket = markets;
+function setDot(id, active) {
+  $(id).className = "dot " + (active ? "on" : "off");
 }
 
-function updateOptions(options, contracts) {
-  if (!options) return;
-
-  let html = "";
-
-  for (const symbol of ["NIFTY", "BANKNIFTY", "SENSEX"]) {
-    const ce = options[symbol]?.CE;
-    const pe = options[symbol]?.PE;
-    const contract = contracts?.[symbol];
-
-    html += `
-      <tr>
-        <td>${symbol}</td>
-        <td>${contract?.strike ?? "--"}</td>
-        <td>${contract?.expiry ?? "--"}</td>
-        <td class="green">${ce?.price > 0 ? money(ce.price) : "--"}</td>
-        <td class="red">${pe?.price > 0 ? money(pe.price) : "--"}</td>
-      </tr>`;
-  }
-
-  $("optionTable").innerHTML = html;
+function marketItem(key) {
+  return state.markets[key] ||
+    state.markets[key.toLowerCase()] ||
+    state.markets[key.toUpperCase()] ||
+    {};
 }
 
-function updateIndicators(indicators) {
-  const symbol = $("indicatorSymbol").value;
-  const data = indicators?.[symbol];
+function updateMarketCard(key, priceId, changeId) {
+  const m = marketItem(key);
 
-  if (!data) return;
+  const price = number(m.price);
+  const change = number(m.change);
+  const percent = number(m.changePercent);
 
-  const macd = data.MACD || {};
+  $(priceId).textContent = format(price);
 
-  const rows = [
-    ["EMA 9", data.EMA9],
-    ["EMA 21", data.EMA21],
-    ["EMA 50", data.EMA50],
-    ["RSI 14", data.RSI14],
-    ["MACD", macd.macd],
-    ["MACD Signal", macd.signal],
-    ["MACD Histogram", macd.histogram],
-    ["VWAP", data.VWAP]
-  ];
+  if (change === null) {
+    $(changeId).textContent = "Waiting for data";
+    $(changeId).className = "market-change muted";
+  } else {
+    const positive = change >= 0;
+    $(changeId).textContent =
+      (positive ? "+" : "") + format(change) +
+      (percent === null ? "" : ` (${percent.toFixed(2)}%)`);
 
-  $("indicators").innerHTML = rows.map(([name, value]) => `
-    <div class="metric">
-      <span>${name}</span>
-      <b>${value === null || value === undefined ? "--" : money(value)}</b>
-    </div>
-  `).join("");
-
-  let signal = "WAITING";
-
-  if (data.EMA9 && data.EMA21 && data.RSI14 !== null) {
-    if (
-      data.EMA9 > data.EMA21 &&
-      data.RSI14 < 70 &&
-      data.RSI14 > 50
-    ) {
-      signal = "BULLISH";
-    } else if (
-      data.EMA9 < data.EMA21 &&
-      data.RSI14 > 30 &&
-      data.RSI14 < 50
-    ) {
-      signal = "BEARISH";
-    } else {
-      signal = "NEUTRAL";
-    }
-  }
-
-  $("overallSignal").textContent = signal;
-  $("overallSignal").className =
-    signal === "BULLISH" ? "green" :
-    signal === "BEARISH" ? "red" : "";
-}
-
-function updatePaper(summary) {
-  if (!summary) return;
-
-  $("paperBalance").textContent =
-    "₹" + money(summary.balance);
-
-  $("paperPnL").textContent =
-    "₹" + money(summary.unrealizedPnL);
-
-  $("paperPnL").className =
-    "price " + (
-      summary.unrealizedPnL > 0 ? "green" :
-      summary.unrealizedPnL < 0 ? "red" : ""
-    );
-
-  const positions = summary.positions || [];
-
-  $("positionsTable").innerHTML = positions.length
-    ? positions.map(p => `
-      <tr>
-        <td>${p.symbol}</td>
-        <td>${p.optionSymbol}</td>
-        <td>${p.quantity}</td>
-        <td>${money(p.entryPrice)}</td>
-        <td>${money(p.ltp)}</td>
-        <td class="${p.pnl >= 0 ? "green" : "red"}">${money(p.pnl)}</td>
-        <td><button class="sell" onclick="sellPaper(${p.id})">SELL</button></td>
-      </tr>
-    `).join("")
-    : '<tr><td colspan="7">No open positions</td></tr>';
-
-  const history = summary.history || [];
-
-  $("historyTable").innerHTML = history.length
-    ? history.slice(0, 50).map(p => `
-      <tr>
-        <td>${p.type}</td>
-        <td>${p.symbol}</td>
-        <td>${p.optionSymbol}</td>
-        <td>${p.quantity}</td>
-        <td>${money(p.exitPrice || p.entryPrice)}</td>
-        <td class="${Number(p.pnl || 0) >= 0 ? "green" : "red"}">${money(p.pnl || 0)}</td>
-      </tr>
-    `).join("")
-    : '<tr><td colspan="6">No trades yet</td></tr>';
-}
-
-function updateHealth(data) {
-  lastStatus = data;
-
-  $("connection").textContent =
-    data.websocketConnected ? "WEBSOCKET CONNECTED" : "WEBSOCKET OFFLINE";
-
-  $("connection").className =
-    "badge " + (data.websocketConnected ? "green" : "red");
-
-  $("marketState").textContent =
-    data.marketOpen ? "MARKET OPEN" : "MARKET CLOSED";
-
-  $("angelStatus").textContent =
-    data.angelConnected ? "CONNECTED" : "DISCONNECTED";
-
-  $("wsStatus").textContent =
-    data.websocketConnected ? "CONNECTED" : "DISCONNECTED";
-
-  $("tickStatus").textContent =
-    data.tickReceived ? formatTime(data.lastTickAt) : "NO TICK RECEIVED";
-
-  $("masterStatus").textContent =
-    Object.values(data.contracts || {}).some(Boolean)
-      ? "OPTIONS LOADED"
-      : "WAITING";
-
-  $("systemTime").textContent =
-    "Server: " + formatTime(data.serverTime);
-
-  updateMarket(data.markets);
-  updateOptions(data.options, data.contracts);
-  updateIndicators(data.indicators);
-  updatePaper(data.paperTrading);
-}
-
-async function refreshStatus() {
-  try {
-    const data = await api("/api/status");
-    updateHealth(data);
-  } catch (error) {
-    $("connection").textContent = "API ERROR";
-    console.error(error);
+    $(changeId).className =
+      "market-change " + (positive ? "green" : "red");
   }
 }
 
-async function loadChart() {
-  const symbol = $("chartSymbol").value;
-  const interval = $("chartInterval").value;
+function updateMarkets() {
+  updateMarketCard("NIFTY", "niftyPrice", "niftyChange");
+  updateMarketCard("BANKNIFTY", "bankPrice", "bankChange");
+  updateMarketCard("SENSEX", "sensexPrice", "sensexChange");
 
-  $("chartStatus").textContent = "Loading chart...";
-
-  try {
-    const result = await api(
-      `/api/candles?symbol=${symbol}&interval=${interval}`
-    );
-
-    if (!result.candles?.length) {
-      $("chartStatus").textContent = "No candle data available";
-      return;
-    }
-
-    if (!chart) {
-      chart = LightweightCharts.createChart($("chart"), {
-        layout: {
-          background: { color: "#111a2d" },
-          textColor: "#dce7fa"
-        },
-        grid: {
-          vertLines: { color: "#24334b" },
-          horzLines: { color: "#24334b" }
-        },
-        rightPriceScale: { borderColor: "#394b68" },
-        timeScale: {
-          borderColor: "#394b68",
-          timeVisible: true
-        },
-        width: $("chart").clientWidth,
-        height: 350
-      });
-
-      candleSeries = chart.addCandlestickSeries({
-        upColor: "#19d49a",
-        downColor: "#ff5c73",
-        borderUpColor: "#19d49a",
-        borderDownColor: "#ff5c73",
-        wickUpColor: "#19d49a",
-        wickDownColor: "#ff5c73"
-      });
-
-      window.addEventListener("resize", () => {
-        if (chart) {
-          chart.applyOptions({
-            width: $("chart").clientWidth
-          });
-        }
-      });
-    }
-
-    candleSeries.setData(result.candles);
-    chart.timeScale().fitContent();
-
-    $("chartStatus").textContent =
-      `${symbol} | ${interval} | ${result.count} candles`;
-
-  } catch (error) {
-    $("chartStatus").textContent = error.message;
-  }
+  const m = marketItem(state.symbol);
+  $("chartPrice").textContent = "Price: " + format(m.price);
 }
 
-async function buyPaper() {
-  const symbol = $("tradeSymbol").value;
-  const side = $("tradeSide").value;
-  const quantity = Number($("tradeQuantity").value);
+function updateOptions() {
+  const options = state.options || {};
 
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    $("tradeMessage").textContent = "Invalid quantity";
+  const ce = options.CE || options.ce || {};
+  const pe = options.PE || options.pe || {};
+
+  $("ceSymbol").textContent = "Contract: " + (ce.symbol || "--");
+  $("peSymbol").textContent = "Contract: " + (pe.symbol || "--");
+
+  $("cePrice").textContent = format(ce.price);
+  $("pePrice").textContent = format(pe.price);
+
+  $("ceLot").textContent = "Lot Size: " + (ce.lotSize ?? "--");
+  $("peLot").textContent = "Lot Size: " + (pe.lotSize ?? "--");
+}
+
+function updateIndicators() {
+  const d = state.indicators || {};
+
+  $("rsi").textContent = format(d.rsi);
+  $("vwap").textContent = format(d.vwap);
+  $("ema").textContent = format(d.ema);
+}
+
+function updateConnection(d) {
+  if (!d) return;
+
+  setDot("angelDot", !!d.angelConnected);
+  setDot("socketDot", !!d.websocketConnected);
+  setDot("tickDot", !!d.tickReceived);
+
+  $("mode").textContent =
+    d.mode || "PAPER_TRADING_ONLY";
+}
+
+// CHART
+
+function drawChart() {
+  const canvas = $("chart");
+  const rect = canvas.getBoundingClientRect();
+
+  if (!rect.width || !rect.height) return;
+
+  const ratio = window.devicePixelRatio || 1;
+
+  canvas.width = rect.width * ratio;
+  canvas.height = rect.height * ratio;
+
+  const ctx = canvas.getContext("2d");
+  ctx.scale(ratio, ratio);
+
+  const w = rect.width;
+  const h = rect.height;
+
+  ctx.fillStyle = "#0c1628";
+  ctx.fillRect(0, 0, w, h);
+
+  const candles = state.candles;
+
+  if (!candles.length) {
+    ctx.fillStyle = "#8493aa";
+    ctx.font = "14px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("Waiting for live candle data", w / 2, h / 2);
     return;
   }
 
-  $("paperBuy").disabled = true;
+  const valid = candles.filter(c =>
+    [c.open,c.high,c.low,c.close].every(v => number(v) !== null)
+  );
+
+  if (!valid.length) return;
+
+  const highs = valid.map(c => Number(c.high));
+  const lows = valid.map(c => Number(c.low));
+
+  let max = Math.max(...highs);
+  let min = Math.min(...lows);
+
+  const range = max - min || 1;
+  max += range * .08;
+  min -= range * .08;
+
+  const left = 12;
+  const right = 65;
+  const top = 18;
+  const bottom = 30;
+
+  const cw = w - left - right;
+  const ch = h - top - bottom;
+
+  const y = p => top + (max - p) / (max - min) * ch;
+
+  ctx.strokeStyle = "#1e2a40";
+  ctx.lineWidth = 1;
+  ctx.font = "12px Arial";
+  ctx.textAlign = "left";
+
+  for (let i = 0; i <= 5; i++) {
+    const yy = top + ch * i / 5;
+
+    ctx.beginPath();
+    ctx.moveTo(left, yy);
+    ctx.lineTo(w - right, yy);
+    ctx.stroke();
+
+    const value = max - (max - min) * i / 5;
+
+    ctx.fillStyle = "#8493aa";
+    ctx.fillText(value.toFixed(2), w - right + 7, yy + 4);
+  }
+
+  const step = cw / valid.length;
+  const bodyWidth = Math.max(2, Math.min(12, step * .65));
+
+  valid.forEach((c, i) => {
+    const x = left + i * step + step / 2;
+
+    const open = Number(c.open);
+    const close = Number(c.close);
+    const high = Number(c.high);
+    const low = Number(c.low);
+
+    const up = close >= open;
+    const color = up ? "#16d6a0" : "#ff647c";
+
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+
+    ctx.beginPath();
+    ctx.moveTo(x, y(high));
+    ctx.lineTo(x, y(low));
+    ctx.stroke();
+
+    const topY = y(Math.max(open, close));
+    const bottomY = y(Math.min(open, close));
+
+    ctx.fillRect(
+      x - bodyWidth / 2,
+      topY,
+      bodyWidth,
+      Math.max(1, bottomY - topY)
+    );
+  });
+
+  const last = valid[valid.length - 1];
+
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = "#16d6a0";
+  ctx.beginPath();
+  ctx.moveTo(left, y(Number(last.close)));
+  ctx.lineTo(w - right, y(Number(last.close)));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  $("candleStatus").textContent =
+    valid.length + " candles loaded";
+}
+
+async function loadCandles() {
+  $("candleStatus").textContent = "Loading candles...";
+
+  try {
+    const data = await api(
+      `/api/candles?symbol=${encodeURIComponent(state.symbol)}&interval=${encodeURIComponent(state.interval)}`
+    );
+
+    state.candles = Array.isArray(data.candles)
+      ? data.candles : [];
+
+    drawChart();
+  } catch (e) {
+    $("candleStatus").textContent = "Candle data unavailable";
+    console.error("Candle error:", e);
+    drawChart();
+  }
+}
+
+// STATUS
+
+async function loadStatus() {
+  try {
+    const d = await api("/api/status");
+
+    state.markets = d.markets || state.markets;
+    state.options = d.options || state.options;
+    state.paper = d.paperTrading || state.paper;
+    state.indicators = d.indicators || state.indicators;
+
+    updateMarkets();
+    updateOptions();
+    updateIndicators();
+    updateConnection(d);
+  } catch (e) {
+    console.error("Status error:", e);
+  }
+}
+
+async function loadMarkets() {
+  try {
+    const d = await api("/api/markets");
+    state.markets = d.markets || state.markets;
+    updateMarkets();
+  } catch(e) {
+    console.error(e);
+  }
+}
+
+async function loadOptions() {
+  try {
+    const d = await api("/api/options");
+    state.options = d.options || state.options;
+    updateOptions();
+  } catch(e) {
+    console.error(e);
+  }
+}
+
+async function loadIndicators() {
+  try {
+    const d = await api("/api/indicators");
+    state.indicators = d.indicators || d;
+    updateIndicators();
+  } catch(e) {
+    console.error(e);
+  }
+}
+
+// PAPER TRADING
+
+function listFrom(data, keys) {
+  if (Array.isArray(data)) return data;
+
+  for (const key of keys) {
+    if (Array.isArray(data?.[key])) return data[key];
+  }
+
+  return [];
+}
+
+async function loadPaper() {
+  try {
+    const d = await api("/api/paper");
+
+    state.paper = d.paperTrading || d;
+    const positions = listFrom(state.paper, [
+      "positions","openPositions","trades"
+    ]);
+
+    renderPositions(positions);
+  } catch(e) {
+    $("positions").innerHTML =
+      `<tr><td colspan="5" class="empty">Positions unavailable</td></tr>`;
+    console.error(e);
+  }
+}
+
+async function loadHistory() {
+  try {
+    const d = await api("/api/paper/history");
+
+    const history = listFrom(d, [
+      "history","trades","orders"
+    ]);
+
+    renderHistory(history);
+  } catch(e) {
+    $("history").innerHTML =
+      `<tr><td colspan="5" class="empty">History unavailable</td></tr>`;
+    console.error(e);
+  }
+}
+
+function safeText(value) {
+  return String(value ?? "--").replace(/[&<>"']/g, ch => ({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  })[ch]);
+}
+
+function renderPositions(items) {
+  const tbody = $("positions");
+
+  if (!items.length) {
+    tbody.innerHTML =
+      `<tr><td colspan="5" class="empty">No open positions</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = items.map(p => `
+    <tr>
+      <td>${safeText(p.symbol)}</td>
+      <td>${safeText(p.side)}</td>
+      <td>${safeText(p.quantity)}</td>
+      <td>${format(p.entryPrice ?? p.entry)}</td>
+      <td>
+        <button class="chart-btn"
+          data-sell="${safeText(p.id)}">PAPER SELL</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function renderHistory(items) {
+  const tbody = $("history");
+
+  if (!items.length) {
+    tbody.innerHTML =
+      `<tr><td colspan="5" class="empty">No trade history</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = items.map(p => `
+    <tr>
+      <td>${safeText(p.symbol)}</td>
+      <td>${safeText(p.side)}</td>
+      <td>${safeText(p.quantity)}</td>
+      <td>${format(p.entryPrice ?? p.entry)}</td>
+      <td>${safeText(p.status)}</td>
+    </tr>
+  `).join("");
+}
+
+$("buyBtn").addEventListener("click", async () => {
+  if (state.busy) return;
+
+  const symbol = $("tradeSymbol").value;
+  const side = $("tradeSide").value;
+  const quantity = Number($("quantity").value);
+
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+    showMessage("Enter a valid quantity", true);
+    return;
+  }
+
+  if (!state.markets[symbol] && !state.markets[symbol.toLowerCase()]) {
+    showMessage("Market data unavailable. BUY blocked.", true);
+    return;
+  }
+
+  const market = marketItem(symbol);
+
+  if (number(market.price) === null) {
+    showMessage("Live market price unavailable. BUY blocked.", true);
+    return;
+  }
+
+  if (market.source && /previous.?close/i.test(String(market.source))) {
+    showMessage("Previous Close is not a live price. BUY blocked.", true);
+    return;
+  }
+
+  if (state.markets.marketOpen === false) {
+    showMessage("Market is closed. BUY blocked.", true);
+    return;
+  }
+
+  if (state.markets.marketOpen === undefined &&
+      window.lastStatus?.marketOpen === false) {
+    showMessage("Market is closed. BUY blocked.", true);
+    return;
+  }
+
+  state.busy = true;
+  $("buyBtn").disabled = true;
 
   try {
     const result = await api("/api/paper/buy", {
-      method: "POST",
-      body: JSON.stringify({ symbol, side, quantity })
+      method:"POST",
+      body:JSON.stringify({symbol,side,quantity})
     });
 
-    $("tradeMessage").textContent =
-      "Paper position opened successfully";
+    showMessage(result.message || "Paper BUY request completed.");
 
-    updatePaper(result.summary);
-  } catch (error) {
-    $("tradeMessage").textContent = error.message;
+    await Promise.all([loadPaper(),loadHistory(),loadStatus()]);
+  } catch(e) {
+    showMessage(e.message || "Paper BUY failed", true);
   } finally {
-    $("paperBuy").disabled = false;
+    state.busy = false;
+    $("buyBtn").disabled = false;
   }
-}
+});
 
-async function sellPaper(id) {
-  if (!confirm("Close this PAPER position?")) return;
+$("positions").addEventListener("click", async e => {
+  const button = e.target.closest("[data-sell]");
+  if (!button || state.busy) return;
+
+  const id = button.dataset.sell;
+
+  if (!id || id === "--") {
+    showMessage("Invalid position ID", true);
+    return;
+  }
+
+  if (!confirm("Confirm PAPER SELL?")) return;
+
+  state.busy = true;
 
   try {
     const result = await api("/api/paper/sell", {
-      method: "POST",
-      body: JSON.stringify({ id })
+      method:"POST",
+      body:JSON.stringify({id})
     });
 
-    updatePaper(result.summary);
-    $("tradeMessage").textContent = "Paper position closed";
-  } catch (error) {
-    alert(error.message);
-  }
-}
+    showMessage(result.message || "Paper SELL request completed.");
 
-window.sellPaper = sellPaper;
-
-async function reconnect() {
-  $("reconnect").disabled = true;
-
-  try {
-    await api("/api/reconnect", { method: "POST" });
-    $("tradeMessage").textContent = "Reconnect request completed";
-  } catch (error) {
-    $("tradeMessage").textContent = error.message;
+    await Promise.all([loadPaper(),loadHistory(),loadStatus()]);
+  } catch(e) {
+    showMessage(e.message || "Paper SELL failed", true);
   } finally {
-    $("reconnect").disabled = false;
-    refreshStatus();
+    state.busy = false;
   }
-}
-
-function connectSSE() {
-  if (eventStream) eventStream.close();
-
-  eventStream = new EventSource("/api/live-stream");
-
-  eventStream.addEventListener("market", event => {
-    try {
-      updateMarket(JSON.parse(event.data));
-    } catch (error) {
-      console.error(error);
-    }
-  });
-
-  eventStream.addEventListener("options", event => {
-    try {
-      updateOptions(
-        JSON.parse(event.data),
-        lastStatus?.contracts
-      );
-    } catch (error) {
-      console.error(error);
-    }
-  });
-
-  eventStream.addEventListener("paper", event => {
-    try {
-      updatePaper(JSON.parse(event.data));
-    } catch (error) {
-      console.error(error);
-    }
-  });
-
-  eventStream.onerror = () => {
-    console.log("SSE reconnecting...");
-  };
-}
-
-$("loadChart").addEventListener("click", loadChart);
-$("paperBuy").addEventListener("click", buyPaper);
-$("reconnect").addEventListener("click", reconnect);
-
-$("indicatorSymbol").addEventListener("change", () => {
-  if (lastStatus) updateIndicators(lastStatus.indicators);
 });
 
-$("chartSymbol").addEventListener("change", loadChart);
-$("chartInterval").addEventListener("change", loadChart);
+// TIMEFRAME
 
-refreshStatus();
-connectSSE();
-loadChart();
+document.querySelectorAll("[data-interval]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-interval]").forEach(b =>
+      b.classList.remove("active")
+    );
 
-setInterval(refreshStatus, 5000);
-setInterval(() => {
-  if (eventStream?.readyState !== EventSource.OPEN) {
-    connectSSE();
+    btn.classList.add("active");
+    state.interval = btn.dataset.interval;
+    loadCandles();
+  });
+});
+
+$("refreshChart").addEventListener("click", loadCandles);
+
+$("refreshPaper").addEventListener("click", () => {
+  loadPaper();
+  loadHistory();
+});
+
+// LIVE STREAM
+
+function connectStream() {
+  if (state.stream) {
+    state.stream.close();
   }
-}, 15000);
+
+  const stream = new EventSource("/api/live-stream");
+  state.stream = stream;
+
+  stream.onopen = () => {
+    console.log("Live stream connected");
+  };
+
+  stream.onerror = () => {
+    console.log("Live stream reconnecting...");
+  };
+
+  stream.addEventListener("market", e => {
+    try {
+      const d = JSON.parse(e.data);
+      state.markets = d.markets || d;
+      updateMarkets();
+
+      if (state.markets[state.symbol]?.price) {
+        $("chartPrice").textContent =
+          "Price: " + format(state.markets[state.symbol].price);
+      }
+    } catch(err) {
+      console.error(err);
+    }
+  });
+
+  stream.addEventListener("options", e => {
+    try {
+      const d = JSON.parse(e.data);
+      state.options = d.options || d;
+      updateOptions();
+    } catch(err) {
+      console.error(err);
+    }
+  });
+
+  stream.addEventListener("paper", e => {
+    try {
+      const d = JSON.parse(e.data);
+      state.paper = d.paperTrading || d;
+      loadPaper();
+    } catch(err) {
+      console.error(err);
+    }
+  });
+
+  stream.addEventListener("connection", e => {
+    try {
+      const d = JSON.parse(e.data);
+      updateConnection(d);
+    } catch(err) {
+      console.error(err);
+    }
+  });
+}
+
+// INITIALIZATION
+
+async function initialize() {
+  await Promise.all([
+    loadStatus(),
+    loadMarkets(),
+    loadOptions(),
+    loadIndicators(),
+    loadPaper(),
+    loadHistory(),
+    loadCandles()
+  ]);
+
+  connectStream();
+}
+
+initialize();
+
+setInterval(() => {
+  loadStatus();
+  loadMarkets();
+  loadIndicators();
+}, 10000);
+
+setInterval(() => {
+  loadCandles();
+}, 30000);
+
+window.addEventListener("resize", drawChart);
 
 </script>
 </body>
