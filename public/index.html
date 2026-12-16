@@ -28,8 +28,7 @@ h1{font-size:19px;margin:0}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 select,input{background:#0c1425;color:var(--text);border:1px solid var(--border);padding:10px;border-radius:7px;outline:none}
 button{border:0;border-radius:7px;padding:10px 13px;font-weight:bold;cursor:pointer;color:white}
-button:disabled{opacity:.5;cursor:not-allowed}
-.btn-blue{background:#2769d9}.btn-green{background:#008e69}.btn-red{background:#c8324d}.btn-gray{background:#34435d}
+.btn-blue{background:#2769d9}.btn-green{background:#008e69}.btn-red{background:#c8324d}
 .chart-wrap{height:350px;width:100%;background:#0c1425;border-radius:9px;overflow:hidden}
 .option-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 .option-card{background:var(--panel);border:1px solid var(--border);padding:15px;border-radius:12px}
@@ -67,24 +66,31 @@ Real order placement is disabled. All trades shown here are simulated.
 
 <div class="section-title">MARKET OVERVIEW</div>
 <div class="grid">
+
 <div class="card">
 <div class="card-title">NIFTY 50</div>
 <div class="price" id="niftyPrice">--</div>
 <div id="niftyChange" class="small muted">Waiting for data...</div>
+<div class="small yellow" id="niftyClose">Today's Close: --</div>
 <div class="small muted" id="niftyTime">Last update: --</div>
 </div>
+
 <div class="card">
 <div class="card-title">BANK NIFTY</div>
 <div class="price" id="bankPrice">--</div>
 <div id="bankChange" class="small muted">Waiting for data...</div>
+<div class="small yellow" id="bankClose">Today's Close: --</div>
 <div class="small muted" id="bankTime">Last update: --</div>
 </div>
+
 <div class="card">
 <div class="card-title">SENSEX</div>
 <div class="price" id="sensexPrice">--</div>
 <div id="sensexChange" class="small muted">Waiting for data...</div>
+<div class="small yellow" id="sensexClose">Today's Close: --</div>
 <div class="small muted" id="sensexTime">Last update: --</div>
 </div>
+
 </div>
 
 <div class="section-title">LIVE CHART</div>
@@ -149,6 +155,7 @@ Real order placement is disabled. All trades shown here are simulated.
 <div class="section-title">PAPER TRADING</div>
 <div class="card">
 <div class="notice">Paper trading only. No real Angel One order will be placed.</div>
+
 <div class="paper-grid">
 <div class="metric"><span class="small muted">Available Balance</span><strong id="paperBalance">₹100,000</strong></div>
 <div class="metric"><span class="small muted">Unrealized P&L</span><strong id="paperPnl">₹0</strong></div>
@@ -198,6 +205,7 @@ Real order placement is disabled. All trades shown here are simulated.
 <div class="data-row"><span>Server Time</span><strong id="serverTime">--</strong></div>
 <div class="small muted" id="lastError" style="margin-top:10px"></div>
 </div>
+
 </div>
 
 <div class="footer">AARADHYA TRADING BOT V15 · PAPER TRADING ONLY<br>Market data may be delayed or unavailable outside market hours.</div>
@@ -321,17 +329,48 @@ setText("chartStatus","Chart error: "+error.message);
 }
 }
 
-function updateMarketCard(symbol,data){
+/* MARKET OVERVIEW WITH TODAY'S CLOSE */
+function updateMarketCard(symbol,data,marketOpen){
 if(!data)return;
-const prefix=symbol==="NIFTY"?"nifty":symbol==="BANKNIFTY"?"bank":"sensex";
-setText(prefix+"Price",number(data.price));
+
+const prefix=symbol==="NIFTY"?"nifty":
+symbol==="BANKNIFTY"?"bank":"sensex";
+
+const price=Number(data.price);
 const change=Number(data.change);
 const percent=Number(data.changePercent);
-setText(prefix+"Change",Number.isFinite(change)?(change>0?"+":"")+number(change)+" ("+(percent>0?"+":"")+number(percent)+"%)":"Waiting for data...");
+
+setText(prefix+"Price",number(price));
+
+setText(prefix+"Change",
+Number.isFinite(change)?
+(change>0?"+":"")+number(change)+
+" ("+(percent>0?"+":"")+number(percent)+"%)":
+"Waiting for data..."
+);
+
 setColor(prefix+"Change",change);
 setColor(prefix+"Price",change);
+
 const updated=data.updatedAt||data.lastUpdate;
-setText(prefix+"Time",updated?"Last update: "+new Date(updated).toLocaleTimeString():"Last update: --");
+
+setText(prefix+"Time",
+updated?"Last update: "+new Date(updated).toLocaleTimeString():
+"Last update: --"
+);
+
+/*
+Today's Close is shown from the last available
+market price only after the backend reports
+that the market is closed.
+*/
+if(marketOpen===false && Number.isFinite(price) && price>0){
+setText(prefix+"Close","Today's Close: "+number(price));
+}else if(marketOpen===true){
+setText(prefix+"Close","Today's Close: Pending");
+}else{
+setText(prefix+"Close","Today's Close: --");
+}
 }
 
 function updateIndicators(indicators){
@@ -355,13 +394,16 @@ function renderOptions(){
 if(!latestStatus)return;
 const market=$("optionMarket").value;
 const options=(latestStatus.options||{})[market];
+
 if(!options){
 ["cePrice","pePrice","ceSymbol","peSymbol","ceLot","peLot","ceSignal","peSignal"].forEach(id=>setText(id,"--"));
 setText("optionInfo","Option data not available");
 return;
 }
+
 const ce=optionObject(options,"CE");
 const pe=optionObject(options,"PE");
+
 function renderSide(side,obj){
 const p=side.toLowerCase();
 if(!obj){
@@ -376,6 +418,7 @@ setText(p+"Symbol",obj.symbol||obj.tradingSymbol||"--");
 setText(p+"Lot",obj.lotSize??"--");
 setText(p+"Signal",obj.signal||"WAITING");
 }
+
 renderSide("CE",ce);
 renderSide("PE",pe);
 setText("optionInfo","Expiry: "+(options.expiry||ce?.expiry||pe?.expiry||"--"));
@@ -384,13 +427,15 @@ setText("optionInfo","Expiry: "+(options.expiry||ce?.expiry||pe?.expiry||"--"));
 function updateStatus(data){
 latestStatus=data;
 const markets=data.markets||{};
-updateMarketCard("NIFTY",markets.NIFTY);
-updateMarketCard("BANKNIFTY",markets.BANKNIFTY);
-updateMarketCard("SENSEX",markets.SENSEX);
+
+updateMarketCard("NIFTY",markets.NIFTY,data.marketOpen);
+updateMarketCard("BANKNIFTY",markets.BANKNIFTY,data.marketOpen);
+updateMarketCard("SENSEX",markets.SENSEX,data.marketOpen);
 
 const angel=Boolean(data.angelConnected);
 const ws=Boolean(data.websocketConnected);
 const connected=angel&&ws;
+
 $("connectionDot").className="dot "+(connected?"ok":"bad");
 setText("connectionText",connected?"CONNECTED":"DISCONNECTED");
 setText("backendStatus","ONLINE");
@@ -398,10 +443,13 @@ setText("angelStatus",angel?"CONNECTED":"DISCONNECTED");
 setText("wsStatus",ws?"CONNECTED":"DISCONNECTED");
 setText("marketStatus",data.marketOpen?"OPEN":"CLOSED");
 setText("serverTime",data.serverTime||"--");
+
 $("angelStatus").className=angel?"green":"red";
 $("wsStatus").className=ws?"green":"red";
+
 renderOptions();
 updateIndicators(data.indicators);
+
 if(data.paperTrading)updatePaper(data.paperTrading);
 }
 
@@ -418,7 +466,9 @@ setText("backendStatus","ERROR");
 $("connectionDot").className="dot bad";
 setText("connectionText","SERVER ERROR");
 setText("lastError",error.message);
-}finally{requestBusy=false;}
+}finally{
+requestBusy=false;
+}
 }
 
 function updatePaper(data){
@@ -432,7 +482,9 @@ renderPositions(positions);
 }
 
 function escapeHTML(value){
-return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+return String(value).replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
 }
 
 function renderPositions(positions){
@@ -441,6 +493,7 @@ if(!positions.length){
 body.innerHTML='<tr><td colspan="7" class="muted">No open positions</td></tr>';
 return;
 }
+
 body.innerHTML=positions.map(p=>{
 const id=String(p.id??"");
 const pnl=Number(p.pnl??0);
@@ -461,12 +514,16 @@ try{
 const data=await api("/api/paper");
 const paper=data.paperTrading||data.data||data;
 updatePaper(paper);
-}catch(error){console.warn("Paper status:",error.message);}
+}catch(error){
+console.warn("Paper status:",error.message);
+}
 
 try{
 const history=await api("/api/paper/history");
 renderHistory(history.history||history.trades||history.data||[]);
-}catch(error){console.warn("Paper history:",error.message);}
+}catch(error){
+console.warn("Paper history:",error.message);
+}
 }
 
 function renderHistory(history){
@@ -475,6 +532,7 @@ if(!Array.isArray(history)||!history.length){
 body.innerHTML='<tr><td colspan="6" class="muted">No trade history</td></tr>';
 return;
 }
+
 body.innerHTML=history.slice().reverse().map(p=>{
 const pnl=Number(p.pnl??0);
 return `<tr>
@@ -492,11 +550,14 @@ async function buyPaper(){
 const symbol=$("tradeMarket").value;
 const side=$("tradeSide").value;
 const quantity=Number($("tradeQuantity").value);
+
 if(!Number.isInteger(quantity)||quantity<1){
 alert("Enter a valid quantity.");
 return;
 }
+
 if(!confirm("Confirm PAPER BUY "+symbol+" "+side+" quantity "+quantity+"?"))return;
+
 try{
 const result=await api("/api/paper/buy",{
 method:"POST",
@@ -505,12 +566,18 @@ body:JSON.stringify({symbol,side,quantity})
 alert(result.message||"Paper buy request completed.");
 await refreshPaper();
 await refreshStatus();
-}catch(error){alert("Paper buy failed: "+error.message);}
+}catch(error){
+alert("Paper buy failed: "+error.message);
+}
 }
 
 async function sellPaper(id){
-if(!id){alert("Position ID unavailable.");return;}
+if(!id){
+alert("Position ID unavailable.");
+return;
+}
 if(!confirm("Confirm PAPER SELL this position?"))return;
+
 try{
 const result=await api("/api/paper/sell",{
 method:"POST",
@@ -519,13 +586,16 @@ body:JSON.stringify({id})
 alert(result.message||"Paper position closed.");
 await refreshPaper();
 await refreshStatus();
-}catch(error){alert("Paper sell failed: "+error.message);}
+}catch(error){
+alert("Paper sell failed: "+error.message);
+}
 }
 
 $("chartSymbol").addEventListener("change",()=>{
 updateIndicators(latestStatus?.indicators);
 loadCandles();
 });
+
 $("chartInterval").addEventListener("change",loadCandles);
 
 async function startApp(){
@@ -533,10 +603,12 @@ initChart();
 await refreshStatus();
 await refreshPaper();
 await loadCandles();
+
 setInterval(refreshStatus,3000);
 setInterval(refreshPaper,7000);
 setInterval(loadCandles,30000);
 }
+
 startApp();
 </script>
 </body>
