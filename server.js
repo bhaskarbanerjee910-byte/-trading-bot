@@ -51,7 +51,6 @@ let lastTickAt = null;
 let tickCount = 0;
 
 const subscriptionStatus = {};
-
 const livePrices = {};
 const sseClients = new Set();
 
@@ -85,6 +84,17 @@ const paper = {
 
 function safeMessage(error) {
   return String(error?.message || error || "Unknown error").slice(0, 500);
+}
+
+function safeJson(value) {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return JSON.stringify({
+      error: "Response could not be serialized",
+      message: safeMessage(value)
+    });
+  }
 }
 
 function broadcast(event, data) {
@@ -690,31 +700,61 @@ async function getCandles(market, interval) {
       now.getTime() - 5 * 24 * 60 * 60 * 1000
     );
 
-    const response = await smartApi.getCandleData({
+    const requestParams = {
       exchange: MARKETS[market].exchange,
       symboltoken: MARKETS[market].token,
       interval,
       fromdate: formatDateIST(from),
       todate: formatDateIST(now)
-    });
+    };
 
-    // DETAILED HISTORICAL API ERROR LOGGING
+    let response;
+
+    try {
+      response = await smartApi.getCandleData(requestParams);
+    } catch (apiError) {
+      console.error(
+        "[HISTORICAL API THROWN ERROR JSON]",
+        safeJson({
+          market,
+          request: requestParams,
+          message: apiError?.message,
+          error: apiError?.error,
+          status: apiError?.status,
+          statusCode: apiError?.statusCode,
+          errorcode: apiError?.errorcode,
+          stack: apiError?.stack
+        })
+      );
+
+      throw new Error(
+        apiError?.message || "Historical API request threw an error."
+      );
+    }
+
+    // ONE-LINE DETAILED ERROR LOG
     if (!response || response.status !== true) {
-      console.error("[HISTORICAL API ERROR]", market, {
-        exchange: MARKETS[market].exchange,
-        token: MARKETS[market].token,
-        status: response?.status,
-        message: response?.message,
-        errorcode: response?.errorcode,
-        statusCode: response?.statusCode,
-        error: response?.error,
-        response: response
-      });
+      console.error(
+        "[HISTORICAL API ERROR JSON]",
+        safeJson({
+          market,
+          exchange: MARKETS[market].exchange,
+          token: MARKETS[market].token,
+          interval,
+          request: requestParams,
+          status: response?.status,
+          message: response?.message,
+          errorcode: response?.errorcode,
+          statusCode: response?.statusCode,
+          error: response?.error,
+          response
+        })
+      );
 
       const errorCode = String(response?.errorcode || "");
 
       if (
-        response?.statusCode === 403 ||
+        Number(response?.statusCode) === 403 ||
         errorCode === "AG8001"
       ) {
         candleCooldown[market] = Date.now() + 300000;
@@ -732,7 +772,16 @@ async function getCandles(market, interval) {
       : [];
 
     if (!rows.length) {
-      console.error("[HISTORICAL EMPTY DATA]", market, response);
+      console.error(
+        "[HISTORICAL EMPTY DATA JSON]",
+        safeJson({
+          market,
+          exchange: MARKETS[market].exchange,
+          token: MARKETS[market].token,
+          interval,
+          response
+        })
+      );
 
       throw new Error("No historical candle data returned.");
     }
@@ -852,7 +901,13 @@ app.get("/api/candles", async (req, res) => {
     });
 
   } catch (error) {
-    console.error("[CANDLES ROUTE ERROR]", safeMessage(error));
+    console.error(
+      "[CANDLES ROUTE ERROR JSON]",
+      safeJson({
+        message: error?.message,
+        stack: error?.stack
+      })
+    );
 
     res.status(503).json({
       success: false,
