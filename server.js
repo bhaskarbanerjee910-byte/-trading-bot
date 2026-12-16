@@ -49,10 +49,10 @@ let lastError = null;
 let lastConnectionTime = null;
 let lastTickAt = null;
 let tickCount = 0;
-let subscriptionStatus = {};
+
+const subscriptionStatus = {};
 
 const livePrices = {};
-
 const sseClients = new Set();
 
 for (const market of Object.keys(MARKETS)) {
@@ -106,9 +106,11 @@ function normalizePrice(value) {
     return null;
   }
 
+  // Angel One index prices are in paise.
   return n > 100000 ? n / 100 : n;
 }
 
+// FIXED TOKEN DECODER
 function extractToken(data) {
   if (!data || typeof data !== "object") return "";
 
@@ -120,7 +122,11 @@ function extractToken(data) {
     data.data?.token ??
     "";
 
-  return String(token).split("|").pop();
+  return String(token)
+    .replace(/["']/g, "")
+    .split("|")
+    .pop()
+    .trim();
 }
 
 function extractPrice(data) {
@@ -143,7 +149,6 @@ function extractPrice(data) {
     "ltp",
     "LTP",
     "lastTradedPriceInPaise",
-    "close",
     "last_price"
   ];
 
@@ -155,9 +160,7 @@ function extractPrice(data) {
     }
   }
 
-  if (data.data) return extractPrice(data.data);
-
-  return null;
+  return data.data ? extractPrice(data.data) : null;
 }
 
 function paperSummary() {
@@ -242,7 +245,7 @@ function closePaperPosition(market, price, reason) {
 
   delete paper.openPositions[market];
 
-  console.log("PAPER CLOSED:", market, reason, pnl);
+  console.log("[PAPER CLOSED]", market, reason, pnl);
 
   return closed;
 }
@@ -280,10 +283,10 @@ function updateLivePrice(market, price) {
     source: "ANGEL_ONE"
   };
 
+  subscriptionStatus[market] = "LIVE";
+
   lastTickAt = now;
   tickCount++;
-
-  subscriptionStatus[market] = "LIVE";
 
   managePaperPosition(market, price);
 
@@ -371,7 +374,7 @@ function closeSocket() {
     try {
       oldSocket.close();
     } catch (error) {
-      console.log("Socket close:", safeMessage(error));
+      console.log("[SOCKET CLOSE]", safeMessage(error));
     }
   }
 }
@@ -446,6 +449,10 @@ async function loginAngelOne() {
 
   sessionReady = false;
 
+  for (const market of Object.keys(MARKETS)) {
+    subscriptionStatus[market] = "PENDING";
+  }
+
   smartApi = new SmartAPI({
     api_key: apiKey
   });
@@ -505,7 +512,7 @@ async function loginAngelOne() {
 }
 
 // ======================================
-// WEBSOCKET V2
+// WEBSOCKET V2 LIVE FEED
 // ======================================
 
 async function connectMarketSocket(credentials) {
@@ -549,16 +556,10 @@ async function connectMarketSocket(credentials) {
 
   socketConnected = true;
 
-  console.log("[WEBSOCKET] Connected successfully.");
+  console.log("[WEBSOCKET] Connected.");
 
-  // Register listener after connection, before subscription.
   ws.on("tick", data => {
     try {
-      console.log(
-        "[RAW TICK]",
-        JSON.stringify(data).slice(0, 1200)
-      );
-
       const packets = Array.isArray(data)
         ? data
         : [data];
@@ -578,7 +579,7 @@ async function connectMarketSocket(credentials) {
         const price = extractPrice(packet);
 
         if (price !== null) {
-          console.log(`[LIVE] ${market}: ${price}`);
+          console.log(`[LIVE PRICE] ${market}: ${price}`);
 
           updateLivePrice(market, price);
         } else {
@@ -590,16 +591,13 @@ async function connectMarketSocket(credentials) {
     }
   });
 
-  // NSE index subscription
+  // NSE indices
   const nseRequest = {
     correlationID: "aaradhya-nse-" + Date.now(),
     action: 1,
     mode: 2,
     exchangeType: 1,
-    tokens: [
-      "99926000",
-      "99926009"
-    ]
+    tokens: ["99926000", "99926009"]
   };
 
   console.log("[SUBSCRIBE NSE]", JSON.stringify(nseRequest));
@@ -609,15 +607,13 @@ async function connectMarketSocket(credentials) {
   subscriptionStatus.NIFTY = "REQUEST_SENT";
   subscriptionStatus.BANKNIFTY = "REQUEST_SENT";
 
-  // BSE index subscription
+  // BSE index
   const bseRequest = {
     correlationID: "aaradhya-bse-" + Date.now(),
     action: 1,
     mode: 2,
     exchangeType: 3,
-    tokens: [
-      "99919000"
-    ]
+    tokens: ["99919000"]
   };
 
   console.log("[SUBSCRIBE BSE]", JSON.stringify(bseRequest));
@@ -746,13 +742,13 @@ async function getCandles(market, interval) {
 }
 
 // ======================================
-// HEALTH AND STATUS
+// HEALTH & STATUS
 // ======================================
 
 app.get("/api/health", (req, res) => {
   res.json({
     ok: true,
-    app: "AARADHYA TRADING BOT V5",
+    app: "AARADHYA TRADING BOT V6",
     mode: "LIVE_DATA_PAPER_ONLY",
     realOrdersEnabled: false,
     time: new Date().toISOString()
@@ -770,7 +766,7 @@ app.get("/api/status", (req, res) => {
     tickAge < 30000;
 
   res.json({
-    app: "AARADHYA TRADING BOT V5",
+    app: "AARADHYA TRADING BOT V6",
     sessionReady,
     socketConnected,
     marketFeedHealthy,
@@ -1126,7 +1122,7 @@ app.get(/.*/, (req, res) => {
 // ======================================
 
 const server = app.listen(PORT, () => {
-  console.log("AARADHYA TRADING BOT V5 running on", PORT);
+  console.log("AARADHYA TRADING BOT V6 running on", PORT);
 
   loginAngelOne().catch(error => {
     sessionReady = false;
