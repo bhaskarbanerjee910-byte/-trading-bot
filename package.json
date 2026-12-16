@@ -1,6 +1,7 @@
 {
   "name": "aaradhya-trading-bot",
-  "version": "17.0.0",
+  "version": "18.0.0",
+  "description": "AARADHYA TRADING BOT - Paper Trading Only",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
