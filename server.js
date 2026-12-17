@@ -1353,6 +1353,8 @@ app.get("/api/signals", async (req, res) => {
       };
     }
 
+        processSignalAlerts(signals);
+
     res.json({
       success: true,
       strategy: "ADVANCED_COMBINED",
