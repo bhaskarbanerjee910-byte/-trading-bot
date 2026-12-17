@@ -2,7 +2,7 @@
 {
   "name": "aaradhya-trading-bot",
   "version": "19.0.0",
-  "description": "AARADHYA TRADING BOT V19 - Educational Paper Market Monitor",
+  "description": "AARADHYA TRADING BOT V19 - Live Market Data Monitor",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
