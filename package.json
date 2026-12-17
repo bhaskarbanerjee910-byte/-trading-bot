@@ -1,6 +1,14 @@
 
 {
-  "mobileNumber": "+919563420320",
-  "ucc": "YAK6X",
-  "totp": "546304"
+  "name": "aaradhya-trading-bot",
+  "version": "1.0.0",
+  "description": "AARADHYA TRADING BOT V20",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
 }
