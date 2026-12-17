@@ -1,8 +1,8 @@
 
 {
   "name": "aaradhya-trading-bot",
-  "version": "18.0.1",
-  "description": "AARADHYA TRADING BOT - Educational Paper Market Monitor",
+  "version": "19.0.0",
+  "description": "AARADHYA TRADING BOT V19 - Educational Paper Market Monitor",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
