@@ -1,15 +1,16 @@
+
 {
   "name": "aaradhya-trading-bot",
-  "version": "18.0.0",
-  "description": "AARADHYA TRADING BOT - Paper Trading Only",
+  "version": "18.0.1",
+  "description": "AARADHYA TRADING BOT - Educational Paper Market Monitor",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "dotenv": "^16.4.5",
-    "express": "^4.21.2",
-    "otplib": "^12.0.1",
-    "smartapi-javascript": "^1.0.0"
+    "dotenv": "16.4.5",
+    "express": "4.21.2",
+    "otplib": "12.0.1",
+    "smartapi-javascript": "1.0.27"
   }
 }
