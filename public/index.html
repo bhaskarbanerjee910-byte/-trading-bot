@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#07111f">
-<title>AARADHYA TRADING BOT V18</title>
+<title>AARADHYA TRADING BOT V19</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 *{box-sizing:border-box}
@@ -18,7 +18,7 @@ main{max-width:1150px;margin:auto;padding:12px}
 .status{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .pill{background:#1b2d48;padding:9px 12px;border-radius:20px;font-size:11px;color:#c7d8ef}
 .dot{color:#35d6a0}
-.warning{background:#302b19;border:1px solid #695a2b;color:#f5d77d;padding:11px;border-radius:10px;font-size:12px;margin-bottom:14px}
+.warning{background:#302b19;border:1px solid #695a2b;color:#f5d77d;padding:11px;border-radius:10px;font-size:12px;margin-bottom:14px;line-height:1.6}
 h3{font-size:16px;margin:0 0 13px}
 .markets{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:15px}
 .market{background:#152741;border:1px solid #2b4364;border-radius:12px;padding:14px}
@@ -40,17 +40,17 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .metric small{color:#91a7c6;font-size:11px}
 .metric strong{display:block;margin-top:8px;font-size:17px;overflow-wrap:anywhere}
 .info{font-size:12px;color:#aabbd2;line-height:1.9}
-.signal{font-size:17px;font-weight:bold;padding:12px;border-radius:10px;background:#172b46;margin:10px 0}
-.signal.buy{color:#35d6a0}
-.signal.sell{color:#ff7185}
-.signal.wait{color:#f5d77d}
+.signal{font-size:16px;font-weight:bold;padding:12px;border-radius:10px;background:#172b46;margin:10px 0;color:#f5d77d}
+.signal.up{color:#35d6a0}
+.signal.down{color:#ff9b75}
+.signal.mixed{color:#f5d77d}
 .paper-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .paper-box{background:#172b46;padding:12px;border-radius:10px}
 .paper-box small{color:#91a7c6}
 table{width:100%;border-collapse:collapse;font-size:12px;min-width:570px}
 th,td{text-align:left;padding:10px;border-bottom:1px solid #263b59;white-space:nowrap}
 .table-wrap{overflow-x:auto}
-.muted{color:#91a5c3;font-size:12px}
+.muted{color:#91a5c3;font-size:12px;line-height:1.6}
 footer{text-align:center;color:#778da9;font-size:11px;padding:20px}
 @media(max-width:700px){
  .markets{grid-template-columns:1fr}
@@ -69,7 +69,7 @@ footer{text-align:center;color:#778da9;font-size:11px;padding:20px}
 <body>
 
 <header>
- <h2>👑 AARADHYA TRADING BOT V18</h2>
+ <h2>👑 AARADHYA TRADING BOT V19</h2>
  <p>LIVE MARKET MONITOR · TECHNICAL INFORMATION · PAPER MODE</p>
 </header>
 
@@ -83,7 +83,7 @@ footer{text-align:center;color:#778da9;font-size:11px;padding:20px}
 </div>
 
 <div class="warning">
- Market prices and indicators are informational only. Signals are algorithmic estimates, not guaranteed predictions or trading recommendations. Real order execution is disabled.
+ Market prices and indicators are informational only. Trend descriptions are algorithmic estimates, not guaranteed predictions or trading recommendations. Paper transactions are simulations only. Real order execution is disabled.
 </div>
 
 <div class="markets">
@@ -121,9 +121,9 @@ footer{text-align:center;color:#778da9;font-size:11px;padding:20px}
   <button id="reconnect">Reconnect Feed</button>
  </div>
  <div id="candleChart"></div>
- <div id="signalBox" class="signal wait">WAIT · Waiting for market data</div>
+ <div id="signalBox" class="signal mixed">WAITING · Waiting for market data</div>
  <div class="muted" id="signalReason">
-  Signal requires enough candle history. Arrows mark algorithmic signal changes only.
+  Trend descriptions require sufficient candle history. Chart markers show changes in descriptive market conditions only.
  </div>
 </section>
 
@@ -151,7 +151,7 @@ footer{text-align:center;color:#778da9;font-size:11px;padding:20px}
 </section>
 
 <section class="panel">
- <h3>Paper Trading</h3>
+ <h3>Paper Trading · Simulation Only</h3>
 
  <div class="paper-grid">
   <div class="paper-box">
@@ -179,7 +179,7 @@ footer{text-align:center;color:#778da9;font-size:11px;padding:20px}
  </div>
 
  <p class="muted">
-  Paper trades use the latest available live quote and simulated balance only. No broker order is sent.
+  Paper transactions use the latest available quote and simulated balance only. No broker order is sent. These controls do not place real orders.
  </p>
 
  <h3 style="margin-top:18px">Open Positions</h3>
@@ -223,12 +223,14 @@ footer{text-align:center;color:#778da9;font-size:11px;padding:20px}
 </section>
 
 <footer>
- AARADHYA TRADING BOT V18 · PAPER TRADING ONLY · REAL ORDERS DISABLED
+ AARADHYA TRADING BOT V19 · PAPER TRADING ONLY · REAL ORDERS DISABLED
 </footer>
 
 </main>
 
 <script>
+"use strict";
+
 const $ = id => document.getElementById(id);
 
 const money = n =>
@@ -313,11 +315,11 @@ const rsiSeries = rsiChart.addLineSeries({
 });
 
 function timeValue(value){
- if(typeof value === "number"){
-  return value > 1e12 ? Math.floor(value/1000) : Math.floor(value);
+ if(typeof value==="number"){
+  return value>1e12?Math.floor(value/1000):Math.floor(value);
  }
- const p = Date.parse(value);
- return Number.isFinite(p) ? Math.floor(p/1000) : null;
+ const p=Date.parse(value);
+ return Number.isFinite(p)?Math.floor(p/1000):null;
 }
 
 function normalizeRows(rows){
@@ -327,20 +329,20 @@ function normalizeRows(rows){
   let t,o,h,l,c,v;
 
   if(Array.isArray(row)){
-   [t,o,h,l,c,v] = row;
+   [t,o,h,l,c,v]=row;
   }else{
-   t = row.time ?? row.timestamp;
-   o = row.open;
-   h = row.high;
-   l = row.low;
-   c = row.close;
-   v = row.volume;
+   t=row.time??row.timestamp??row.date;
+   o=row.open;
+   h=row.high;
+   l=row.low;
+   c=row.close;
+   v=row.volume;
   }
 
-  const time = timeValue(t);
-  const values = [Number(o),Number(h),Number(l),Number(c)];
+  const time=timeValue(t);
+  const values=[Number(o),Number(h),Number(l),Number(c)];
 
-  if(!time || values.some(x=>!Number.isFinite(x)||x<=0)){
+  if(!time||values.some(x=>!Number.isFinite(x)||x<=0)){
    return null;
   }
 
@@ -360,15 +362,15 @@ function normalizeRows(rows){
 function ema(data,period){
  if(data.length<period) return [];
 
- const out = [];
- const k = 2/(period+1);
- let prev = null;
+ const out=[];
+ const k=2/(period+1);
+ let prev=null;
 
  data.forEach((x,i)=>{
   if(i===period-1){
-   prev = data.slice(0,period).reduce((s,v)=>s+v.close,0)/period;
+   prev=data.slice(0,period).reduce((s,v)=>s+v.close,0)/period;
   }else if(i>=period){
-   prev = (x.close-prev)*k+prev;
+   prev=(x.close-prev)*k+prev;
   }
 
   if(prev!==null){
@@ -380,7 +382,7 @@ function ema(data,period){
 }
 
 function rsi(data,period=14){
- const out = [];
+ const out=[];
  if(data.length<=period) return out;
 
  let gain=0,loss=0;
@@ -441,7 +443,7 @@ function calcVWAP(data){
   day:"2-digit"
  }).format(new Date(t*1000));
 
- const latestDay=dayKey(data.at(-1).time);
+ const latestDay=dayKey(data[data.length-1].time);
  let pv=0,vol=0;
 
  data.forEach(x=>{
@@ -461,6 +463,8 @@ function macdHistogram(data){
  const closes=data.map(x=>x.close);
 
  function series(values,p){
+  if(values.length<p) return [];
+
   const k=2/(p+1);
   const out=[];
   let prev=values.slice(0,p).reduce((a,b)=>a+b,0)/p;
@@ -488,7 +492,10 @@ function macdHistogram(data){
  if(line.length<9) return null;
 
  const sig=series(line,9);
- return line.at(-1)-sig.at(-1);
+
+ return Number.isFinite(sig[sig.length-1])
+  ?line[line.length-1]-sig[sig.length-1]
+  :null;
 }
 
 function updateIndicators(data){
@@ -498,23 +505,26 @@ function updateIndicators(data){
  const e21=ema(data,21);
  const e50=ema(data,50);
  const rs=rsi(data);
- const last=data.at(-1);
+ const last=data[data.length-1];
 
  ema9Series.setData(e9);
  ema21Series.setData(e21);
  ema50Series.setData(e50);
  rsiSeries.setData(rs);
 
- $("ema9").textContent=e9.length?money(e9.at(-1).value):"--";
- $("ema21").textContent=e21.length?money(e21.at(-1).value):"--";
- $("ema50").textContent=e50.length?money(e50.at(-1).value):"--";
- $("rsi").textContent=rs.length?rs.at(-1).value.toFixed(2):"--";
+ $("ema9").textContent=e9.length?money(e9[e9.length-1].value):"--";
+ $("ema21").textContent=e21.length?money(e21[e21.length-1].value):"--";
+ $("ema50").textContent=e50.length?money(e50[e50.length-1].value):"--";
+ $("rsi").textContent=rs.length?rs[rs.length-1].value.toFixed(2):"--";
 
  const macd=macdHistogram(data);
  $("macd").textContent=macd===null?"--":macd.toFixed(2);
 
- $("vwap").textContent=money(calcVWAP(data));
- $("atr").textContent=money(calcATR(data));
+ const vwap=calcVWAP(data);
+ const atr=calcATR(data);
+
+ $("vwap").textContent=vwap===null?"--":money(vwap);
+ $("atr").textContent=atr===null?"--":money(atr);
  $("lastPrice").textContent=money(last.close);
  $("candleCount").textContent=data.length;
 
@@ -535,7 +545,7 @@ function updateIndicators(data){
  );
 }
 
-async function getJSON(url,options){
+async function getJSON(url,options={}){
  const r=await fetch(url,{
   cache:"no-store",
   ...options
@@ -559,7 +569,7 @@ async function loadMarkets(){
    const item=latestMarkets[key];
    if(!item) return;
 
-   $(key+"-price").textContent=
+   $(""+key+"-price").textContent=
     item.ltp?money(Number(item.ltp)):"--";
 
    const change=Number(item.netChange);
@@ -577,8 +587,6 @@ async function loadMarkets(){
    el.className="change "+
     (change>0?"positive":change<0?"negative":"");
   });
-
-  updatePaperUI();
 
  }catch(e){
   $("connection").textContent="Market data unavailable";
@@ -609,85 +617,58 @@ async function loadStatus(){
  }
 }
 
+// Descriptive trend markers only. No trade arrows.
 function signalMarkers(data){
  const markers=[];
- let previous="WAIT";
 
  if(data.length<55) return markers;
 
- const e9=ema(data,9);
- const e21=ema(data,21);
- const e50=ema(data,50);
+ let previous="";
 
- const e9ByTime=new Map(e9.map(x=>[x.time,x.value]));
- const e21ByTime=new Map(e21.map(x=>[x.time,x.value]));
- const e50ByTime=new Map(e50.map(x=>[x.time,x.value]));
+ for(let i=54;i<data.length;i++){
+  const slice=data.slice(0,i+1);
+  const closes=slice.map(x=>x.close);
 
- data.forEach((c,i)=>{
-  if(i<54) return;
+  const e9=ema(closes.map((close,index)=>({
+   close,
+   time:slice[index].time
+  })),9);
 
-  const e9v=e9ByTime.get(c.time);
-  const e21v=e21ByTime.get(c.time);
-  const e50v=e50ByTime.get(c.time);
+  const e21=ema(closes.map((close,index)=>({
+   close,
+   time:slice[index].time
+  })),21);
 
-  let gain=0,loss=0;
+  const e50=ema(closes.map((close,index)=>({
+   close,
+   time:slice[index].time
+  })),50);
 
-  for(let j=i-13;j<=i;j++){
-   const d=data[j].close-data[j-1].close;
-   if(d>0) gain+=d;
-   else loss-=d;
-  }
+  const a=e9[e9.length-1]?.value;
+  const b=e21[e21.length-1]?.value;
+  const c=e50[e50.length-1]?.value;
+  const price=slice[slice.length-1].close;
 
-  const rr=loss===0?100:100-(100/(1+gain/loss));
+  if(![a,b,c].every(Number.isFinite)) continue;
 
-  if(![e9v,e21v,e50v,rr].every(Number.isFinite)) return;
+  let state="MIXED";
 
-  const prior=data[i-1].close;
-  let score=0;
+  if(a>b&&b>c&&price>a) state="UPWARD";
+  else if(a<b&&b<c&&price<a) state="DOWNWARD";
 
-  score+=e9v>e21v?1:-1;
-  score+=e21v>e50v?1:-1;
-  score+=c.close>e9v?1:-1;
-  score+=c.close>prior?1:-1;
-
-  if(rr>=50&&rr<=70) score++;
-  else if(rr<45) score--;
-
-  let sig="WAIT";
-
-  if(score>=4) sig="STRONG BUY";
-  else if(score>=2) sig="BUY";
-  else if(score<=-4) sig="STRONG SELL";
-  else if(score<=-2) sig="SELL";
-
-  if(
-   (sig==="STRONG BUY"||sig==="BUY")&&
-   !(previous==="STRONG BUY"||previous==="BUY")
-  ){
+  if(state!==previous){
    markers.push({
-    time:c.time,
-    position:"belowBar",
-    color:"#19d69b",
-    shape:"arrowUp",
-    text:sig
-   });
-  }
-
-  if(
-   (sig==="STRONG SELL"||sig==="SELL")&&
-   !(previous==="STRONG SELL"||previous==="SELL")
-  ){
-   markers.push({
-    time:c.time,
+    time:data[i].time,
     position:"aboveBar",
-    color:"#ff637d",
-    shape:"arrowDown",
-    text:sig
+    color:state==="UPWARD"?"#35d6a0":
+          state==="DOWNWARD"?"#ff9b75":"#f5d77d",
+    shape:"circle",
+    text:state
    });
   }
 
-  previous=sig;
- });
+  previous=state;
+ }
 
  return markers;
 }
@@ -713,34 +694,37 @@ async function loadCandles(){
   candleSeries.setData(data);
   updateIndicators(data);
   candleSeries.setMarkers(signalMarkers(data));
+
   chart.timeScale().fitContent();
 
   const sig=result.signal||{
-   signal:"WAIT",
+   signal:"WAITING",
    strength:0,
    reason:"Calculating"
   };
 
   const box=$("signalBox");
+  const state=String(sig.signal||"WAITING").toUpperCase();
 
-  box.textContent=
-   sig.signal+" · Strength "+(sig.strength||0)+"%";
+  box.textContent=state+" · Indicator strength "+(sig.strength||0)+"%";
 
   box.className="signal "+
-   (sig.signal.includes("BUY")?"buy":
-    sig.signal.includes("SELL")?"sell":"wait");
+   (state==="UPWARD TREND"?"up":
+    state==="DOWNWARD TREND"?"down":
+    state==="MIXED"?"mixed":"");
 
   $("signalReason").textContent=
    (sig.reasons||[
-    sig.reason||"Signal calculation pending"
-   ]).join(" · ");
+    sig.reason||"Indicator calculation pending"
+   ]).join(" · ") +
+   " · Descriptive information only.";
 
   $("connection").textContent="Candle data received";
 
  }catch(e){
   $("errorText").textContent=e.message;
-  $("signalBox").textContent="WAIT · "+e.message;
-  $("signalBox").className="signal wait";
+  $("signalBox").textContent="WAITING · "+e.message;
+  $("signalBox").className="signal mixed";
  }
 }
 
@@ -770,7 +754,7 @@ async function loadPaper(){
       ${price?money(pnl):"--"}
      </td>
      <td>
-      <button class="danger" data-sell="${pos.id}">Paper Sell</button>
+      <button class="danger" data-sell="${Number(pos.id)}">Paper Sell</button>
      </td>
     </tr>`;
    }).join("")||
@@ -781,8 +765,8 @@ async function loadPaper(){
     <tr>
      <td>${new Date(h.exitTime||h.time).toLocaleString()}</td>
      <td>${h.action||"--"}</td>
-     <td>${h.symbol}</td>
-     <td>${h.quantity}</td>
+     <td>${h.symbol||"--"}</td>
+     <td>${h.quantity||"--"}</td>
      <td>${money(h.entryPrice)}</td>
      <td>${h.exitPrice?money(h.exitPrice):"--"}</td>
      <td class="${Number(h.pnl)>=0?"positive":"negative"}">
@@ -795,10 +779,6 @@ async function loadPaper(){
  }catch(e){
   $("errorText").textContent=e.message;
  }
-}
-
-function updatePaperUI(){
- loadPaper();
 }
 
 $("positionsBody").addEventListener("click",async e=>{
