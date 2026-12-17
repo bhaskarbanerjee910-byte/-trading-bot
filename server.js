@@ -1,7 +1,10 @@
 
+"use strict";
+
 require("dotenv").config();
 
 const express = require("express");
+const path = require("path");
 
 const app = express();
 
@@ -15,116 +18,140 @@ const BASE_LOGIN_URL =
 
 const NEO_FIN_KEY = "neotradeapi";
 
-// =====================================
-// CONFIGURATION
-// =====================================
-
 const CONFIG = {
   PROJECT: "AARADHYA TRADING BOT V20",
-  MODE: "PAPER",
+  BROKER: "Kotak Neo",
+  MODE: "PAPER_TRADING_ONLY",
   REAL_ORDERS: false,
   SESSION_TIMEOUT: 12 * 60 * 60 * 1000
 };
 
 // =====================================
-// SESSION MANAGEMENT
+// IN-MEMORY SESSION
 // =====================================
 
 let neoSession = {
   authenticated: false,
   viewToken: null,
   viewSid: null,
-  authToken: null,
-  sid: null,
+  tradeToken: null,
+  tradeSid: null,
   baseUrl: null,
-  loginTime: null,
-  lastActivity: null
+  createdAt: null
 };
 
-function clearSession() {
+let paper = {
+  balance: 50000,
+  trades: [],
+  positions: {}
+};
+
+// =====================================
+// HELPERS
+// =====================================
+
+function sendError(res, status, message) {
+  return res.status(status).json({
+    success: false,
+    message
+  });
+}
+
+function getAccessToken() {
+  return process.env.KOTAK_ACCESS_TOKEN;
+}
+
+async function kotakRequest(url, headers, body) {
+  const controller = new AbortController();
+
+  const timeout = setTimeout(
+    () => controller.abort(),
+    20000
+  );
+
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...headers
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        result.message ||
+        result.error ||
+        `Kotak API HTTP ${response.status}`
+      );
+    }
+
+    if (
+      result.status === "error" ||
+      result.data?.status === "error"
+    ) {
+      throw new Error(
+        result.message ||
+        result.data?.message ||
+        "Kotak authentication failed"
+      );
+    }
+
+    return result.data || result;
+
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function clearNeoSession() {
   neoSession = {
     authenticated: false,
     viewToken: null,
     viewSid: null,
-    authToken: null,
-    sid: null,
+    tradeToken: null,
+    tradeSid: null,
     baseUrl: null,
-    loginTime: null,
-    lastActivity: null
+    createdAt: null
   };
 }
 
-function checkSession() {
-  if (!neoSession.authenticated) {
+function sessionExpired() {
+  if (!neoSession.authenticated || !neoSession.createdAt) {
     return false;
   }
 
-  const elapsed =
-    Date.now() - new Date(neoSession.lastActivity).getTime();
-
-  if (elapsed > CONFIG.SESSION_TIMEOUT) {
-    clearSession();
-    return false;
-  }
-
-  neoSession.lastActivity = new Date().toISOString();
-
-  return true;
+  return (
+    Date.now() - neoSession.createdAt >
+    CONFIG.SESSION_TIMEOUT
+  );
 }
 
 // =====================================
-// HTTP HELPERS
+// STATIC DASHBOARD
+// Save HTML inside public/index.html
 // =====================================
 
-async function readResponse(response) {
-  const text = await response.text();
+app.use(express.static(path.join(__dirname, "public")));
 
-  try {
-    return JSON.parse(text);
-  } catch {
-    return {
-      message: "Invalid response received from Kotak Neo"
-    };
-  }
-}
-
-function safeError(error) {
-  return {
-    success: false,
-    message: error.name === "AbortError"
-      ? "Kotak API request timed out"
-      : "Server request failed. Check connection and configuration."
-  };
-}
-
-// =====================================
-// MARKET CONFIGURATION
-// =====================================
-
-const MARKETS = [
-  {
-    name: "NIFTY 50",
-    symbol: "NIFTY"
-  },
-  {
-    name: "BANK NIFTY",
-    symbol: "BANKNIFTY"
-  },
-  {
-    name: "SENSEX",
-    symbol: "SENSEX"
-  }
-];
-
-// =====================================
-// PAPER TRADING DATABASE
-// =====================================
-
-let paperTrades = [];
-
-let paperBalance = 100000;
-
-let nextTradeId = 1;
+app.get("/", (req, res) => {
+  res.sendFile(
+    path.join(__dirname, "public", "index.html"),
+    err => {
+      if (err && !res.headersSent) {
+        res.json({
+          success: true,
+          project: CONFIG.PROJECT,
+          message: "Dashboard HTML not found in public folder"
+        });
+      }
+    }
+  );
+});
 
 // =====================================
 // HEALTH CHECK
@@ -134,11 +161,196 @@ app.get("/api/health", (req, res) => {
   res.json({
     success: true,
     project: CONFIG.PROJECT,
-    broker: "Kotak Neo",
+    broker: CONFIG.BROKER,
     server: "Running",
-    mode: "PAPER_TRADING_ONLY",
+    mode: CONFIG.MODE,
     realOrders: false,
     timestamp: new Date().toISOString()
+  });
+});
+
+// =====================================
+// KOTAK TOTP LOGIN
+// =====================================
+
+app.post("/api/kotak/login", async (req, res) => {
+  try {
+    const accessToken = getAccessToken();
+
+    if (!accessToken) {
+      return sendError(
+        res,
+        500,
+        "KOTAK_ACCESS_TOKEN is missing in Render Environment"
+      );
+    }
+
+    const mobileNumber = String(
+      req.body.mobileNumber || ""
+    ).trim();
+
+    const ucc = String(
+      req.body.ucc || ""
+    ).trim();
+
+    const totp = String(
+      req.body.totp || ""
+    ).trim();
+
+    if (!mobileNumber || !ucc || !/^\d{6}$/.test(totp)) {
+      return sendError(
+        res,
+        400,
+        "Mobile Number, UCC and valid 6-digit TOTP are required"
+      );
+    }
+
+    clearNeoSession();
+
+    const result = await kotakRequest(
+      `${BASE_LOGIN_URL}/tradeApiLogin`,
+      {
+        Authorization: accessToken,
+        "neo-fin-key": NEO_FIN_KEY
+      },
+      {
+        mobileNumber,
+        ucc,
+        totp
+      }
+    );
+
+    if (!result.token || !result.sid) {
+      return sendError(
+        res,
+        502,
+        "Kotak did not return the required View Session"
+      );
+    }
+
+    neoSession.viewToken = result.token;
+    neoSession.viewSid = result.sid;
+
+    res.json({
+      success: true,
+      message: "TOTP verified. Enter your MPIN to continue.",
+      nextStep: "MPIN_VALIDATION"
+    });
+
+  } catch (error) {
+    console.error("[KOTAK TOTP]", error.message);
+
+    clearNeoSession();
+
+    sendError(
+      res,
+      401,
+      error.name === "AbortError"
+        ? "Kotak login timed out. Please try again."
+        : error.message
+    );
+  }
+});
+
+// =====================================
+// KOTAK MPIN VALIDATION
+// =====================================
+
+app.post("/api/kotak/validate", async (req, res) => {
+  try {
+    const accessToken = getAccessToken();
+
+    if (!accessToken) {
+      return sendError(
+        res,
+        500,
+        "KOTAK_ACCESS_TOKEN is missing"
+      );
+    }
+
+    const mpin = String(
+      req.body.mpin || ""
+    ).trim();
+
+    if (!/^\d{6}$/.test(mpin)) {
+      return sendError(
+        res,
+        400,
+        "Enter your 6-digit MPIN"
+      );
+    }
+
+    if (!neoSession.viewToken || !neoSession.viewSid) {
+      return sendError(
+        res,
+        401,
+        "Please complete TOTP login first"
+      );
+    }
+
+    const result = await kotakRequest(
+      `${BASE_LOGIN_URL}/tradeApiValidate`,
+      {
+        Authorization: accessToken,
+        "neo-fin-key": NEO_FIN_KEY,
+        sid: neoSession.viewSid,
+        Auth: neoSession.viewToken
+      },
+      {
+        mpin
+      }
+    );
+
+    if (!result.token || !result.sid || !result.baseUrl) {
+      return sendError(
+        res,
+        502,
+        "Kotak did not return a complete Trade Session"
+      );
+    }
+
+    neoSession.tradeToken = result.token;
+    neoSession.tradeSid = result.sid;
+    neoSession.baseUrl = result.baseUrl;
+    neoSession.authenticated = true;
+    neoSession.createdAt = Date.now();
+
+    neoSession.viewToken = null;
+    neoSession.viewSid = null;
+
+    res.json({
+      success: true,
+      authenticated: true,
+      message: "Kotak Neo authentication successful",
+      mode: CONFIG.MODE,
+      realOrders: false
+    });
+
+  } catch (error) {
+    console.error("[KOTAK MPIN]", error.message);
+
+    clearNeoSession();
+
+    sendError(
+      res,
+      401,
+      error.name === "AbortError"
+        ? "Kotak validation timed out"
+        : error.message
+    );
+  }
+});
+
+// =====================================
+// KOTAK LOGOUT
+// =====================================
+
+app.post("/api/kotak/logout", (req, res) => {
+  clearNeoSession();
+
+  res.json({
+    success: true,
+    message: "Local Kotak session cleared"
   });
 });
 
@@ -147,231 +359,50 @@ app.get("/api/health", (req, res) => {
 // =====================================
 
 app.get("/api/status", (req, res) => {
-  const active = checkSession();
+  if (sessionExpired()) {
+    clearNeoSession();
+  }
 
   res.json({
     success: true,
-    project: CONFIG.PROJECT,
-    broker: "Kotak Neo",
-    authenticated: active,
-    loginTime: active ? neoSession.loginTime : null,
-    tradingMode: "PAPER",
-    realOrdersEnabled: false,
-    paperBalance
+    authenticated: neoSession.authenticated,
+    broker: CONFIG.BROKER,
+    mode: CONFIG.MODE,
+    realOrders: false
   });
 });
 
 // =====================================
-// STEP 1: TOTP LOGIN
-// =====================================
-
-app.post("/api/kotak/login", async (req, res) => {
-  try {
-    const {
-      mobileNumber,
-      ucc,
-      totp
-    } = req.body || {};
-
-    if (!mobileNumber || !ucc || !totp) {
-      return res.status(400).json({
-        success: false,
-        message: "Mobile number, UCC and TOTP are required"
-      });
-    }
-
-    if (!/^\+?[0-9]{10,15}$/.test(String(mobileNumber))) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid mobile number format"
-      });
-    }
-
-    if (!/^[0-9]{6}$/.test(String(totp))) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid 6-digit TOTP required"
-      });
-    }
-
-    if (!process.env.KOTAK_ACCESS_TOKEN) {
-      return res.status(500).json({
-        success: false,
-        message: "KOTAK_ACCESS_TOKEN missing in .env"
-      });
-    }
-
-    // Clear previous session
-    clearSession();
-
-    const response = await fetch(
-      `${BASE_LOGIN_URL}/tradeApiLogin`,
-      {
-        method: "POST",
-
-        headers: {
-          Authorization: process.env.KOTAK_ACCESS_TOKEN,
-          "neo-fin-key": NEO_FIN_KEY,
-          "Content-Type": "application/json"
-        },
-
-        body: JSON.stringify({
-          mobileNumber: String(mobileNumber),
-          ucc: String(ucc),
-          totp: String(totp)
-        }),
-
-        signal: AbortSignal.timeout(15000)
-      }
-    );
-
-    const result = await readResponse(response);
-
-    if (
-      !response.ok ||
-      !result.data?.token ||
-      !result.data?.sid
-    ) {
-      return res.status(
-        response.status >= 400 ? response.status : 401
-      ).json({
-        success: false,
-        message: result.message || "Kotak TOTP login failed"
-      });
-    }
-
-    neoSession.viewToken = result.data.token;
-    neoSession.viewSid = result.data.sid;
-
-    res.json({
-      success: true,
-      message: "TOTP login successful",
-      nextStep: "MPIN validation required"
-    });
-
-  } catch (error) {
-    console.error("TOTP Login Error:", error.message);
-    res.status(500).json(safeError(error));
-  }
-});
-
-// =====================================
-// STEP 2: MPIN VALIDATION
-// =====================================
-
-app.post("/api/kotak/validate", async (req, res) => {
-  try {
-    const { mpin } = req.body || {};
-
-    if (!/^[0-9]{6}$/.test(String(mpin || ""))) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid 6-digit MPIN required"
-      });
-    }
-
-    if (
-      !neoSession.viewToken ||
-      !neoSession.viewSid
-    ) {
-      return res.status(401).json({
-        success: false,
-        message: "Complete TOTP login first"
-      });
-    }
-
-    if (!process.env.KOTAK_ACCESS_TOKEN) {
-      return res.status(500).json({
-        success: false,
-        message: "Kotak API access token missing"
-      });
-    }
-
-    const response = await fetch(
-      `${BASE_LOGIN_URL}/tradeApiValidate`,
-      {
-        method: "POST",
-
-        headers: {
-          Authorization: process.env.KOTAK_ACCESS_TOKEN,
-          "neo-fin-key": NEO_FIN_KEY,
-          sid: neoSession.viewSid,
-          Auth: neoSession.viewToken,
-          "Content-Type": "application/json"
-        },
-
-        body: JSON.stringify({
-          mpin: String(mpin)
-        }),
-
-        signal: AbortSignal.timeout(15000)
-      }
-    );
-
-    const result = await readResponse(response);
-
-    if (
-      !response.ok ||
-      !result.data?.token ||
-      !result.data?.sid ||
-      !result.data?.baseUrl
-    ) {
-      clearSession();
-
-      return res.status(
-        response.status >= 400 ? response.status : 401
-      ).json({
-        success: false,
-        message: result.message || "MPIN validation failed"
-      });
-    }
-
-    neoSession.authToken = result.data.token;
-    neoSession.sid = result.data.sid;
-    neoSession.baseUrl = result.data.baseUrl;
-
-    neoSession.authenticated = true;
-    neoSession.loginTime = new Date().toISOString();
-    neoSession.lastActivity = new Date().toISOString();
-
-    neoSession.viewToken = null;
-    neoSession.viewSid = null;
-
-    res.json({
-      success: true,
-      message: "Kotak Neo authentication successful",
-      authenticated: true,
-      tradingMode: "PAPER",
-      realOrdersEnabled: false
-    });
-
-  } catch (error) {
-    console.error("MPIN Validation Error:", error.message);
-    res.status(500).json(safeError(error));
-  }
-});
-
-// =====================================
-// LOGOUT
-// =====================================
-
-app.post("/api/kotak/logout", (req, res) => {
-  clearSession();
-
-  res.json({
-    success: true,
-    message: "Kotak Neo session cleared"
-  });
-});
-
-// =====================================
-// MARKETS
+// MARKET DATA PLACEHOLDER
+// Live market adapter not configured yet
 // =====================================
 
 app.get("/api/markets", (req, res) => {
   res.json({
     success: true,
-    markets: MARKETS
+    markets: [
+      {
+        symbol: "NIFTY",
+        ltp: null,
+        change: null,
+        changePercent: null,
+        dataStatus: "NOT_CONFIGURED"
+      },
+      {
+        symbol: "BANKNIFTY",
+        ltp: null,
+        change: null,
+        changePercent: null,
+        dataStatus: "NOT_CONFIGURED"
+      },
+      {
+        symbol: "SENSEX",
+        ltp: null,
+        change: null,
+        changePercent: null,
+        dataStatus: "NOT_CONFIGURED"
+      }
+    ]
   });
 });
 
@@ -380,87 +411,59 @@ app.get("/api/markets", (req, res) => {
 // =====================================
 
 app.get("/api/candles", (req, res) => {
-  res.status(501).json({
-    success: false,
-    message: "Live candle adapter is not configured yet",
-    mode: "PAPER"
+  res.json({
+    success: true,
+    market: req.query.market || "NIFTY",
+    interval: req.query.interval || "1",
+    candles: [],
+    message: "Market data adapter not configured"
   });
 });
 
 // =====================================
-// TRADING SIGNALS
+// SIGNALS
 // =====================================
 
 app.get("/api/signals", (req, res) => {
+  const waiting = {
+    ready: false,
+    trend: "WAITING",
+    alignment: 0,
+    timeframes: {
+      "1m": { trend: "WAITING" },
+      "5m": { trend: "WAITING" },
+      "15m": { trend: "WAITING" }
+    }
+  };
+
   res.json({
     success: true,
-    mode: "PAPER",
-
-    indicators: [
-      "EMA",
-      "RSI",
-      "MACD",
-      "VWAP",
-      "ATR"
-    ],
-
-    markets: MARKETS,
-
-    signalStatus: "WAITING_FOR_LIVE_DATA",
-
-    message:
-      "Real signals require verified live market data"
+    signals: {
+      NIFTY: waiting,
+      BANKNIFTY: waiting,
+      SENSEX: waiting
+    }
   });
 });
 
 // =====================================
-// LIVE STREAM (SSE)
+// LIVE STREAM - SSE
 // =====================================
 
 app.get("/api/live-stream", (req, res) => {
-  res.setHeader(
-    "Content-Type",
-    "text/event-stream"
-  );
-
-  res.setHeader(
-    "Cache-Control",
-    "no-cache, no-transform"
-  );
-
-  res.setHeader(
-    "Connection",
-    "keep-alive"
-  );
-
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
   res.flushHeaders?.();
 
-  res.write(
-    `data: ${JSON.stringify({
-      status: "connected",
-      mode: "PAPER",
-      realOrders: false
-    })}\n\n`
-  );
+  res.write("event: connected\ndata: {}\n\n");
 
-  const interval = setInterval(() => {
-    if (res.destroyed) {
-      clearInterval(interval);
-      return;
-    }
-
-    res.write(
-      `data: ${JSON.stringify({
-        time: new Date().toISOString(),
-        status: "waiting_for_market_data",
-        authenticated: checkSession()
-      })}\n\n`
-    );
-
-  }, 15000);
+  const heartbeat = setInterval(() => {
+    res.write(": heartbeat\n\n");
+  }, 20000);
 
   req.on("close", () => {
-    clearInterval(interval);
+    clearInterval(heartbeat);
   });
 });
 
@@ -469,15 +472,11 @@ app.get("/api/live-stream", (req, res) => {
 // =====================================
 
 app.post("/api/reconnect", (req, res) => {
-  const active = checkSession();
-
   res.json({
     success: true,
-    authenticated: active,
-
-    message: active
-      ? "Session is active"
-      : "Fresh authentication required"
+    message: "Connection check completed",
+    authenticated: neoSession.authenticated,
+    realOrders: false
   });
 });
 
@@ -487,148 +486,127 @@ app.post("/api/reconnect", (req, res) => {
 
 app.post("/api/paper", (req, res) => {
   try {
-    const {
-      symbol,
-      side,
-      quantity,
-      price
-    } = req.body || {};
+    const symbol = String(req.body.symbol || "").toUpperCase();
+    const side = String(req.body.side || "").toUpperCase();
 
-    const validMarket = MARKETS.some(
-      market => market.symbol === symbol
-    );
+    const quantity = Number(req.body.quantity);
+    const price = Number(req.body.price);
 
-    if (!validMarket) {
-      return res.status(400).json({
-        success: false,
-        message: "Unsupported market symbol"
-      });
+    if (!["NIFTY", "BANKNIFTY", "SENSEX"].includes(symbol)) {
+      return sendError(res, 400, "Invalid symbol");
     }
 
     if (!["BUY", "SELL"].includes(side)) {
-      return res.status(400).json({
-        success: false,
-        message: "Side must be BUY or SELL"
-      });
-    }
-
-    const qty = Number(quantity);
-    const tradePrice = Number(price);
-
-    if (
-      !Number.isSafeInteger(qty) ||
-      qty <= 0 ||
-      qty > 100000
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid quantity"
-      });
+      return sendError(res, 400, "Invalid side");
     }
 
     if (
-      !Number.isFinite(tradePrice) ||
-      tradePrice <= 0 ||
-      tradePrice > 100000000
+      !Number.isSafeInteger(quantity) ||
+      quantity < 1 ||
+      !Number.isFinite(price) ||
+      price <= 0
     ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid price"
-      });
+      return sendError(res, 400, "Invalid quantity or price");
     }
 
-    const total = qty * tradePrice;
+    const total = quantity * price;
 
     if (!Number.isFinite(total)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid trade value"
-      });
+      return sendError(res, 400, "Invalid trade value");
     }
 
-    if (side === "BUY" && total > paperBalance) {
-      return res.status(400).json({
-        success: false,
-        message: "Insufficient paper balance"
-      });
-    }
+    const held = paper.positions[symbol] || 0;
 
     if (side === "BUY") {
-      paperBalance -= total;
+      if (total > paper.balance) {
+        return sendError(res, 400, "Insufficient paper balance");
+      }
+
+      paper.balance -= total;
+      paper.positions[symbol] = held + quantity;
+
     } else {
-      paperBalance += total;
+      if (quantity > held) {
+        return sendError(res, 400, "Not enough paper quantity to sell");
+      }
+
+      paper.positions[symbol] = held - quantity;
+      paper.balance += total;
     }
 
     const trade = {
-      id: nextTradeId++,
+      id: Date.now(),
+      time: new Date().toISOString(),
       symbol,
       side,
-      quantity: qty,
-      price: tradePrice,
-      total,
-      status: "EXECUTED",
-      mode: "PAPER",
-      time: new Date().toISOString()
+      quantity,
+      price,
+      total
     };
 
-    paperTrades.push(trade);
+    paper.trades.push(trade);
 
     res.json({
       success: true,
-      message: "Paper trade executed",
+      message: "Paper trade completed",
       trade,
-      paperBalance
+      paperBalance: paper.balance,
+      positions: paper.positions,
+      realOrders: false
     });
 
   } catch (error) {
-    res.status(500).json(safeError(error));
+    console.error("[PAPER]", error.message);
+    sendError(res, 500, "Paper trade failed");
   }
 });
 
 // =====================================
-// PAPER TRADE HISTORY
+// PAPER HISTORY
 // =====================================
 
 app.get("/api/paper/history", (req, res) => {
   res.json({
     success: true,
-    mode: "PAPER",
-    totalTrades: paperTrades.length,
-    paperBalance,
-    trades: paperTrades
+    paperBalance: paper.balance,
+    totalTrades: paper.trades.length,
+    trades: paper.trades,
+    positions: paper.positions
   });
 });
 
 // =====================================
-// PAPER BALANCE RESET
+// PAPER RESET
 // =====================================
 
 app.post("/api/paper/reset", (req, res) => {
-  paperTrades = [];
-  paperBalance = 100000;
-  nextTradeId = 1;
+  paper = {
+    balance: 50000,
+    trades: [],
+    positions: {}
+  };
 
   res.json({
     success: true,
     message: "Paper account reset",
-    paperBalance
+    paperBalance: paper.balance
   });
 });
 
 // =====================================
-// REAL ORDERS DISABLED
+// REAL ORDER EXECUTION - DISABLED
 // =====================================
 
 app.post("/api/order", (req, res) => {
   return res.status(403).json({
     success: false,
     message: "REAL ORDER EXECUTION IS DISABLED",
-    tradingMode: "PAPER_ONLY"
+    realOrders: false
   });
 });
 
 // =====================================
-// UNKNOWN ROUTE
+// 404
 // =====================================
 
 app.use((req, res) => {
@@ -640,15 +618,11 @@ app.use((req, res) => {
 });
 
 // =====================================
-// GLOBAL ERROR HANDLER
+// ERROR HANDLER
 // =====================================
 
 app.use((error, req, res, next) => {
-  console.error("Server Error:", error.message);
-
-  if (res.headersSent) {
-    return next(error);
-  }
+  console.error("[SERVER ERROR]", error.message);
 
   res.status(500).json({
     success: false,
@@ -661,11 +635,11 @@ app.use((error, req, res, next) => {
 // =====================================
 
 app.listen(PORT, () => {
-  console.log("--------------------------------");
-  console.log(" AARADHYA TRADING BOT V20");
-  console.log(" Broker: KOTAK NEO");
-  console.log(" Mode: PAPER TRADING ONLY");
-  console.log(" Real Orders: DISABLED");
-  console.log(` Server: http://localhost:${PORT}`);
-  console.log("--------------------------------");
+  console.log("----------------------------------");
+  console.log(CONFIG.PROJECT);
+  console.log("Broker:", CONFIG.BROKER);
+  console.log("Mode:", CONFIG.MODE);
+  console.log("Real Orders:", CONFIG.REAL_ORDERS);
+  console.log("Server running on port:", PORT);
+  console.log("----------------------------------");
 });
