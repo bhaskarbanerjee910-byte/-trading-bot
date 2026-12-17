@@ -33,11 +33,13 @@ const MARKET_CONFIG = {
     quoteSymbol: "nse_cm|Nifty 50",
     historyEnv: "NIFTY_HIST_NEOSYMBOL"
   },
+
   BANKNIFTY: {
     name: "BANK NIFTY",
     quoteSymbol: "nse_cm|Nifty Bank",
     historyEnv: "BANKNIFTY_HIST_NEOSYMBOL"
   },
+
   SENSEX: {
     name: "SENSEX",
     quoteSymbol: "bse_cm|SENSEX",
@@ -67,6 +69,10 @@ let paper = {
   positions: {}
 };
 
+// =====================================
+// COMMON HELPERS
+// =====================================
+
 function sendError(res, status, message) {
   return res.status(status).json({
     success: false,
@@ -91,10 +97,12 @@ function clearNeoSession() {
 }
 
 function sessionExpired() {
-  return neoSession.authenticated &&
+  return Boolean(
+    neoSession.authenticated &&
     neoSession.createdAt &&
     Date.now() - neoSession.createdAt >
-      CONFIG.SESSION_TIMEOUT;
+      CONFIG.SESSION_TIMEOUT
+  );
 }
 
 function checkSession() {
@@ -140,6 +148,10 @@ function formatDate(date) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+// =====================================
+// HTTP REQUEST HELPER
+// =====================================
+
 async function fetchJson(url, options = {}) {
   const response = await fetch(url, {
     ...options,
@@ -173,30 +185,75 @@ async function fetchJson(url, options = {}) {
   return result;
 }
 
+// =====================================
+// KOTAK LOGIN REQUEST
+// =====================================
+
 async function kotakRequest(url, headers, body) {
   const result = await fetchJson(url, {
     method: "POST",
+
     headers: {
       "Content-Type": "application/json",
       ...headers
     },
+
     body: JSON.stringify(body)
   });
 
   return result.data || result;
 }
 
-async function kotakGet(url) {
+// =====================================
+// KOTAK MARKET DATA REQUEST
+// Quotes, Scrip Master, Historical Data
+// =====================================
+
+async function kotakMarketGet(url) {
+  const accessToken = getAccessToken();
+
+  if (!accessToken) {
+    throw new Error("KOTAK_ACCESS_TOKEN missing");
+  }
+
   return fetchJson(url, {
     method: "GET",
+
     headers: {
-      Authorization: getAccessToken(),
+      Authorization: accessToken,
       "Content-Type": "application/json"
     }
   });
 }
 
+// =====================================
+// KOTAK SESSION REQUEST
+// For APIs requiring Trade Session
+// =====================================
+
+async function kotakSessionRequest(url, body) {
+  if (!checkSession()) {
+    throw new Error("Kotak session expired");
+  }
+
+  return fetchJson(url, {
+    method: "POST",
+
+    headers: {
+      "Content-Type": "application/json",
+      Auth: neoSession.tradeToken,
+      Sid: neoSession.tradeSid,
+      "neo-fin-key": NEO_FIN_KEY
+    },
+
+    body: JSON.stringify(body)
+  });
+}
+
+// =====================================
 // END OF PART 1
+// =====================================
+
 // DO NOT DEPLOY YET
 
 // =====================================
@@ -221,7 +278,9 @@ app.get("/", (req, res) => {
   );
 });
 
+// =====================================
 // HEALTH CHECK
+// =====================================
 
 app.get("/api/health", (req, res) => {
   res.json({
@@ -235,7 +294,9 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// =====================================
 // KOTAK TOTP LOGIN
+// =====================================
 
 app.post("/api/kotak/login", async (req, res) => {
   try {
@@ -311,7 +372,9 @@ app.post("/api/kotak/login", async (req, res) => {
   }
 });
 
+// =====================================
 // MPIN VALIDATION
+// =====================================
 
 app.post("/api/kotak/validate", async (req, res) => {
   try {
@@ -396,7 +459,9 @@ app.post("/api/kotak/validate", async (req, res) => {
   }
 });
 
+// =====================================
 // LOGOUT
+// =====================================
 
 app.post("/api/kotak/logout", (req, res) => {
   clearNeoSession();
@@ -407,7 +472,9 @@ app.post("/api/kotak/logout", (req, res) => {
   });
 });
 
+// =====================================
 // SESSION STATUS
+// =====================================
 
 app.get("/api/status", (req, res) => {
   res.json({
@@ -419,7 +486,9 @@ app.get("/api/status", (req, res) => {
   });
 });
 
+// =====================================
 // RECONNECT
+// =====================================
 
 app.post("/api/reconnect", (req, res) => {
   const authenticated = checkSession();
@@ -434,14 +503,17 @@ app.post("/api/reconnect", (req, res) => {
   });
 });
 
+// =====================================
 // END OF PART 2
+// =====================================
+
 // DO NOT DEPLOY YET
 
 // =====================================
-// PART 3: SCRIP MASTER + LIVE MARKET
+// PART 3: SCRIP MASTER + LIVE MARKET DATA
 // =====================================
 
-// CSV HELPERS
+// CSV PARSER
 
 function parseCsvLine(line) {
   const result = [];
@@ -489,6 +561,10 @@ function parseCsv(csv) {
   });
 }
 
+// =====================================
+// DOWNLOAD SCRIP MASTER CSV
+// =====================================
+
 async function downloadText(url) {
   const parsed = new URL(url);
 
@@ -512,7 +588,9 @@ async function downloadText(url) {
   return response.text();
 }
 
-// SCRIP MASTER
+// =====================================
+// SCRIP MASTER API
+// =====================================
 
 app.get("/api/instruments", async (req, res) => {
   try {
@@ -524,12 +602,15 @@ app.get("/api/instruments", async (req, res) => {
       return sendError(res, 401, "Please login first");
     }
 
-    const master = await kotakGet(
+    const master = await kotakMarketGet(
       safeBaseUrl() +
       "/script-details/1.0/masterscrip/file-paths"
     );
 
-    const paths = master.data?.filesPaths || [];
+    const paths =
+      master.data?.filesPaths ||
+      master.filesPaths ||
+      [];
 
     const nseUrl = paths.find(url =>
       /\/nse_cm(?:-v1)?\.csv$/i.test(url)
@@ -583,11 +664,13 @@ app.get("/api/instruments", async (req, res) => {
           ["NIFTY 50", "NIFTY50"],
           "nse_cm"
         ),
+
         BANKNIFTY: search(
           nseRows,
           ["NIFTY BANK", "BANKNIFTY"],
           "nse_cm"
         ),
+
         SENSEX: search(
           bseRows,
           ["SENSEX"],
@@ -607,7 +690,45 @@ app.get("/api/instruments", async (req, res) => {
 });
 
 // =====================================
-// LIVE MARKET QUOTES
+// LIVE MARKET RESPONSE PARSER
+// =====================================
+
+function extractQuoteRows(result) {
+  const data = result?.data ?? result;
+
+  if (Array.isArray(data)) {
+    return data;
+  }
+
+  if (Array.isArray(data?.quotes)) {
+    return data.quotes;
+  }
+
+  if (Array.isArray(data?.data)) {
+    return data.data;
+  }
+
+  if (data && typeof data === "object") {
+    return Object.values(data).filter(
+      item => item && typeof item === "object"
+    );
+  }
+
+  return [];
+}
+
+function findQuoteValue(row, names) {
+  for (const name of names) {
+    if (row[name] !== undefined && row[name] !== null) {
+      return row[name];
+    }
+  }
+
+  return null;
+}
+
+// =====================================
+// LIVE MARKET API
 // =====================================
 
 app.get("/api/markets", async (req, res) => {
@@ -632,41 +753,91 @@ app.get("/api/markets", async (req, res) => {
 
     const url =
       `${safeBaseUrl()}/script-details/1.0/quotes/neosymbol/` +
-      `${symbols}/all`;
+      `${encodeURIComponent(symbols)}/all`;
 
-    const result = await kotakGet(url);
+    const result = await kotakMarketGet(url);
 
-    const rows = Array.isArray(result.data)
-      ? result.data
-      : result.data?.quotes || [];
+    const rows = extractQuoteRows(result);
 
     const markets = Object.entries(MARKET_CONFIG).map(
       ([symbol, config]) => {
         const expected =
           config.quoteSymbol.split("|")[1].toUpperCase();
 
-        const row = rows.find(item =>
-          String(item.exchange_token || "").toUpperCase() ===
-          expected
-        );
+        const row = rows.find(item => {
+          const possibleNames = [
+            item.exchange_token,
+            item.trading_symbol,
+            item.trdSymbol,
+            item.symbol,
+            item.pSymbol,
+            item.pTrdSymbol,
+            item.display_name
+          ];
 
-        if (!row || !Number.isFinite(Number(row.ltp))) {
+          return possibleNames.some(value =>
+            String(value || "").toUpperCase() === expected
+          );
+        });
+
+        if (!row) {
           return {
             symbol,
             name: config.name,
             ltp: null,
-            dataStatus: "NO_DATA"
+            dataStatus: "NO_MATCH"
           };
         }
+
+        const rawLtp = findQuoteValue(row, [
+          "ltp",
+          "last_price",
+          "lastPrice",
+          "last_traded_price",
+          "lastTradedPrice"
+        ]);
+
+        const ltp = Number(rawLtp);
+
+        if (!Number.isFinite(ltp) || ltp <= 0) {
+          return {
+            symbol,
+            name: config.name,
+            ltp: null,
+            dataStatus: "INVALID_PRICE"
+          };
+        }
+
+        const change = Number(
+          findQuoteValue(row, [
+            "change",
+            "net_change"
+          ]) || 0
+        );
+
+        const changePercent = Number(
+          findQuoteValue(row, [
+            "per_change",
+            "change_percent",
+            "changePercent"
+          ]) || 0
+        );
+
+        const ohlc = row.ohlc || row.OHLC || {};
 
         return {
           symbol,
           name: config.name,
-          ltp: Number(row.ltp),
-          change: Number(row.change || 0),
-          changePercent: Number(row.per_change || 0),
-          previousClose: Number(row.ohlc?.close || 0),
-          lastTickAt: row.lstup_time || null,
+          ltp,
+          change,
+          changePercent,
+          previousClose: Number(
+            ohlc.close || row.previous_close || 0
+          ),
+          lastTickAt:
+            row.lstup_time ||
+            row.last_update_time ||
+            null,
           dataStatus: "LIVE"
         };
       }
@@ -675,6 +846,9 @@ app.get("/api/markets", async (req, res) => {
     res.json({
       success: true,
       markets,
+      diagnostic: {
+        receivedRows: rows.length
+      },
       timestamp: new Date().toISOString()
     });
 
@@ -727,40 +901,50 @@ async function getCandles(market, interval) {
     interval
   });
 
-  const result = await kotakGet(
+  const result = await kotakMarketGet(
     `${safeBaseUrl()}/market-data/1.0/historical/details?${params}`
   );
 
-  const rows = result.data?.candles || [];
+  const data = result.data || result;
 
-  return rows.filter(row =>
-    Array.isArray(row) && row.length >= 6
-  ).map(row => {
-    const timestamp = new Date(
-      String(row[0]).replace(
-        /([+-]\d{2})(\d{2})$/,
-        "$1:$2"
-      )
-    ).getTime();
+  const rows =
+    data.candles ||
+    data.data ||
+    [];
 
-    return {
-      time: Math.floor(timestamp / 1000),
-      open: Number(row[1]),
-      high: Number(row[2]),
-      low: Number(row[3]),
-      close: Number(row[4]),
-      volume: Number(row[5] || 0)
-    };
-  }).filter(candle =>
-    Number.isFinite(candle.time) &&
-    Number.isFinite(candle.open) &&
-    Number.isFinite(candle.high) &&
-    Number.isFinite(candle.low) &&
-    Number.isFinite(candle.close)
-  );
+  return rows
+    .filter(row =>
+      Array.isArray(row) && row.length >= 6
+    )
+    .map(row => {
+      const timestamp = new Date(
+        String(row[0]).replace(
+          /([+-]\d{2})(\d{2})$/,
+          "$1:$2"
+        )
+      ).getTime();
+
+      return {
+        time: Math.floor(timestamp / 1000),
+        open: Number(row[1]),
+        high: Number(row[2]),
+        low: Number(row[3]),
+        close: Number(row[4]),
+        volume: Number(row[5] || 0)
+      };
+    })
+    .filter(candle =>
+      Number.isFinite(candle.time) &&
+      Number.isFinite(candle.open) &&
+      Number.isFinite(candle.high) &&
+      Number.isFinite(candle.low) &&
+      Number.isFinite(candle.close)
+    );
 }
 
+// =====================================
 // CANDLE API
+// =====================================
 
 app.get("/api/candles", async (req, res) => {
   try {
@@ -807,11 +991,18 @@ app.get("/api/candles", async (req, res) => {
   }
 });
 
+// =====================================
 // END OF PART 3
+// =====================================
+
 // DO NOT DEPLOY YET
 
 // =====================================
-// PART 4: ADVANCED COMBINED SIGNAL ENGINE
+// PART 4: ADVANCED COMBINED STRATEGY
+// =====================================
+
+// =====================================
+// EMA CALCULATION
 // =====================================
 
 function calculateEma(values, period) {
@@ -824,11 +1015,16 @@ function calculateEma(values, period) {
     .reduce((a, b) => a + b, 0) / period;
 
   for (let i = period; i < values.length; i++) {
-    ema = (values[i] - ema) * multiplier + ema;
+    ema =
+      (values[i] - ema) * multiplier + ema;
   }
 
   return ema;
 }
+
+// =====================================
+// RSI CALCULATION
+// =====================================
 
 function calculateRsi(values, period = 14) {
   if (values.length <= period) return null;
@@ -839,8 +1035,11 @@ function calculateRsi(values, period = 14) {
   for (let i = 1; i <= period; i++) {
     const change = values[i] - values[i - 1];
 
-    if (change > 0) gains += change;
-    else losses -= change;
+    if (change > 0) {
+      gains += change;
+    } else {
+      losses -= change;
+    }
   }
 
   let avgGain = gains / period;
@@ -850,20 +1049,25 @@ function calculateRsi(values, period = 14) {
     const change = values[i] - values[i - 1];
 
     avgGain =
-      (avgGain * (period - 1) + Math.max(change, 0)) /
-      period;
+      (avgGain * (period - 1) +
+        Math.max(change, 0)) / period;
 
     avgLoss =
-      (avgLoss * (period - 1) + Math.max(-change, 0)) /
-      period;
+      (avgLoss * (period - 1) +
+        Math.max(-change, 0)) / period;
   }
 
   if (avgLoss === 0) return 100;
+  if (avgGain === 0) return 0;
 
   const rs = avgGain / avgLoss;
 
   return 100 - 100 / (1 + rs);
 }
+
+// =====================================
+// MACD CALCULATION
+// =====================================
 
 function calculateMacd(values) {
   if (values.length < 35) return null;
@@ -893,12 +1097,18 @@ function calculateMacd(values) {
   const signal = calculateEma(valid, 9);
   const macd = valid[valid.length - 1];
 
+  if (signal === null) return null;
+
   return {
     macd,
     signal,
     histogram: macd - signal
   };
 }
+
+// =====================================
+// ATR CALCULATION
+// =====================================
 
 function calculateAtr(candles, period = 14) {
   if (candles.length <= period) return null;
@@ -909,17 +1119,26 @@ function calculateAtr(candles, period = 14) {
     const current = candles[i];
     const previous = candles[i - 1];
 
-    ranges.push(Math.max(
-      current.high - current.low,
-      Math.abs(current.high - previous.close),
-      Math.abs(current.low - previous.close)
-    ));
+    ranges.push(
+      Math.max(
+        current.high - current.low,
+        Math.abs(current.high - previous.close),
+        Math.abs(current.low - previous.close)
+      )
+    );
   }
 
   const recent = ranges.slice(-period);
 
-  return recent.reduce((a, b) => a + b, 0) / period;
+  return recent.reduce(
+    (a, b) => a + b,
+    0
+  ) / period;
 }
+
+// =====================================
+// CANDLE ANALYSIS
+// =====================================
 
 function analyzeCandles(candles) {
   if (!Array.isArray(candles) || candles.length < 50) {
@@ -978,6 +1197,7 @@ function analyzeCandles(candles) {
   return {
     ready: true,
     trend,
+
     close: Number(close.toFixed(2)),
     ema9: Number(ema9.toFixed(2)),
     ema21: Number(ema21.toFixed(2)),
@@ -990,24 +1210,28 @@ function analyzeCandles(candles) {
 }
 
 // =====================================
-// MULTI-TIMEFRAME SIGNAL API
+// MULTI-TIMEFRAME SIGNAL ENGINE
 // =====================================
 
 app.get("/api/signals", async (req, res) => {
   try {
     if (!checkSession()) {
-      return sendError(res, 401, "Please login first");
+      return sendError(
+        res,
+        401,
+        "Please login first"
+      );
     }
 
     const signals = {};
 
-    for (const market of Object.keys(MARKET_CONFIG)) {
-      const intervals = {
-        "1m": "1min",
-        "5m": "5min",
-        "15m": "15min"
-      };
+    const intervals = {
+      "1m": "1min",
+      "5m": "5min",
+      "15m": "15min"
+    };
 
+    for (const market of Object.keys(MARKET_CONFIG)) {
       const entries = await Promise.all(
         Object.entries(intervals).map(
           async ([key, interval]) => {
@@ -1021,6 +1245,7 @@ app.get("/api/signals", async (req, res) => {
                 key,
                 analyzeCandles(candles)
               ];
+
             } catch (error) {
               return [
                 key,
@@ -1036,33 +1261,43 @@ app.get("/api/signals", async (req, res) => {
       );
 
       const timeframes = Object.fromEntries(entries);
+
       const results = Object.values(timeframes);
 
       const allReady = results.every(
         item => item.ready
       );
 
-      const bullish = allReady &&
+      const bullish =
+        allReady &&
         results.every(
           item => item.trend === "BULLISH"
         );
 
-      const bearish = allReady &&
+      const bearish =
+        allReady &&
         results.every(
           item => item.trend === "BEARISH"
         );
 
       let action = "WAIT";
-      let reason = "Timeframe confirmation incomplete";
+
+      let reason =
+        "Timeframe confirmation incomplete";
 
       if (bullish) {
         action = "BUY";
-        reason = "All timeframes confirm bullish trend";
+        reason =
+          "All timeframes confirm bullish trend";
+
       } else if (bearish) {
         action = "SELL";
-        reason = "All timeframes confirm bearish trend";
+        reason =
+          "All timeframes confirm bearish trend";
+
       } else if (allReady) {
-        reason = "Indicators do not fully agree";
+        reason =
+          "Indicators do not fully agree";
       }
 
       const base = timeframes["1m"];
@@ -1096,16 +1331,24 @@ app.get("/api/signals", async (req, res) => {
       signals[market] = {
         ready: allReady,
         action,
-        trend: action === "BUY"
-          ? "BULLISH"
-          : action === "SELL"
-            ? "BEARISH"
-            : "WAITING",
+
+        trend:
+          action === "BUY"
+            ? "BULLISH"
+            : action === "SELL"
+              ? "BEARISH"
+              : "WAITING",
+
         reason,
         entry,
         stopLoss,
         target,
-        riskReward: action === "WAIT" ? null : "1:2",
+
+        riskReward:
+          action === "WAIT"
+            ? null
+            : "1:2",
+
         timeframes
       };
     }
@@ -1120,13 +1363,19 @@ app.get("/api/signals", async (req, res) => {
     });
 
   } catch (error) {
-    console.error("[ADVANCED SIGNALS]", error.message);
+    console.error(
+      "[ADVANCED SIGNALS]",
+      error.message
+    );
 
     sendError(res, 502, error.message);
   }
 });
 
+// =====================================
 // END OF PART 4
+// =====================================
+
 // DO NOT DEPLOY YET
 
 // =====================================
@@ -1134,8 +1383,15 @@ app.get("/api/signals", async (req, res) => {
 // =====================================
 
 const liveClients = new Set();
+
 const marketChat = [];
 const signalHistory = [];
+
+let lastAlertState = {};
+
+// =====================================
+// ADD CHAT MESSAGE
+// =====================================
 
 function addChatMessage(type, message, data = {}) {
   const item = {
@@ -1153,11 +1409,17 @@ function addChatMessage(type, message, data = {}) {
   }
 
   broadcastLiveEvent("chat", item);
+
   return item;
 }
 
+// =====================================
+// BROADCAST LIVE EVENT
+// =====================================
+
 function broadcastLiveEvent(event, data) {
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const payload =
+    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
   for (const client of liveClients) {
     try {
@@ -1173,10 +1435,25 @@ function broadcastLiveEvent(event, data) {
 // =====================================
 
 app.get("/api/live-stream", (req, res) => {
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache, no-transform");
-  res.setHeader("Connection", "keep-alive");
-  res.setHeader("X-Accel-Buffering", "no");
+  res.setHeader(
+    "Content-Type",
+    "text/event-stream"
+  );
+
+  res.setHeader(
+    "Cache-Control",
+    "no-cache, no-transform"
+  );
+
+  res.setHeader(
+    "Connection",
+    "keep-alive"
+  );
+
+  res.setHeader(
+    "X-Accel-Buffering",
+    "no"
+  );
 
   res.flushHeaders();
 
@@ -1192,7 +1469,9 @@ app.get("/api/live-stream", (req, res) => {
 
   const heartbeat = setInterval(() => {
     try {
-      res.write(`: heartbeat ${Date.now()}\n\n`);
+      res.write(
+        `: heartbeat ${Date.now()}\n\n`
+      );
     } catch (error) {
       clearInterval(heartbeat);
       liveClients.delete(res);
@@ -1226,14 +1505,23 @@ app.get("/api/chat", (req, res) => {
 // =====================================
 
 app.post("/api/chat", (req, res) => {
-  const message = String(req.body.message || "").trim();
+  const message =
+    String(req.body.message || "").trim();
 
   if (!message) {
-    return sendError(res, 400, "Message is required");
+    return sendError(
+      res,
+      400,
+      "Message is required"
+    );
   }
 
   if (message.length > 300) {
-    return sendError(res, 400, "Message is too long");
+    return sendError(
+      res,
+      400,
+      "Message is too long"
+    );
   }
 
   const item = addChatMessage(
@@ -1255,15 +1543,30 @@ app.post("/api/signal-history", (req, res) => {
   const signal = req.body;
 
   if (!signal || typeof signal !== "object") {
-    return sendError(res, 400, "Invalid signal data");
+    return sendError(
+      res,
+      400,
+      "Invalid signal data"
+    );
   }
 
   const item = {
     id: Date.now(),
-    market: String(signal.market || "UNKNOWN"),
-    signal: String(signal.signal || "WAIT"),
-    timeframe: String(signal.timeframe || "UNKNOWN"),
+
+    market: String(
+      signal.market || "UNKNOWN"
+    ),
+
+    signal: String(
+      signal.signal || "WAIT"
+    ),
+
+    timeframe: String(
+      signal.timeframe || "UNKNOWN"
+    ),
+
     price: Number(signal.price) || 0,
+
     time: new Date().toISOString()
   };
 
@@ -1281,6 +1584,10 @@ app.post("/api/signal-history", (req, res) => {
   });
 });
 
+// =====================================
+// GET SIGNAL HISTORY
+// =====================================
+
 app.get("/api/signal-history", (req, res) => {
   res.json({
     success: true,
@@ -1289,11 +1596,12 @@ app.get("/api/signal-history", (req, res) => {
 });
 
 // =====================================
-// AUTOMATIC ALERT MESSAGE
+// AUTOMATIC MARKET ALERT
 // =====================================
 
 function sendMarketAlert(market, signal, price) {
-  const direction = String(signal || "WAIT").toUpperCase();
+  const direction =
+    String(signal || "WAIT").toUpperCase();
 
   if (!["BUY", "SELL", "WAIT"].includes(direction)) {
     return null;
@@ -1302,7 +1610,7 @@ function sendMarketAlert(market, signal, price) {
   const message =
     `${market}: ${direction} signal at ${Number(price) || 0}`;
 
-  return addChatMessage(
+  const item = addChatMessage(
     "MARKET_ALERT",
     message,
     {
@@ -1311,10 +1619,60 @@ function sendMarketAlert(market, signal, price) {
       price: Number(price) || 0
     }
   );
+
+  return item;
 }
 
 // =====================================
-// PART 5 COMPLETE
+// AUTOMATIC SIGNAL CHANGE DETECTION
+// =====================================
+
+function processSignalAlerts(signals) {
+  for (const [market, result] of Object.entries(signals)) {
+    if (!result || !result.ready) {
+      continue;
+    }
+
+    const currentAction = result.action || "WAIT";
+
+    const previousAction = lastAlertState[market];
+
+    if (previousAction !== currentAction) {
+      lastAlertState[market] = currentAction;
+
+      const price = Number(result.entry || 0);
+
+      sendMarketAlert(
+        market,
+        currentAction,
+        price
+      );
+
+      const historyItem = {
+        id: Date.now() + Math.random(),
+        market,
+        signal: currentAction,
+        timeframe: "1m+5m+15m",
+        price,
+        time: new Date().toISOString()
+      };
+
+      signalHistory.unshift(historyItem);
+
+      if (signalHistory.length > 200) {
+        signalHistory.length = 200;
+      }
+
+      broadcastLiveEvent(
+        "signal",
+        historyItem
+      );
+    }
+  }
+}
+
+// =====================================
+// END OF PART 5
 // =====================================
 
 // DO NOT DEPLOY YET
@@ -1323,133 +1681,208 @@ function sendMarketAlert(market, signal, price) {
 // PART 6: PAPER TRADING SYSTEM
 // =====================================
 
+const paperAccount = {
+  balance: Number(CONFIG.PAPER_BALANCE) || 50000,
+  positions: {},
+  history: [],
+  realizedPnl: 0
+};
+
 // =====================================
-// PAPER BUY / SELL
+// PAPER ACCOUNT SUMMARY
 // =====================================
 
-app.post("/api/paper", (req, res) => {
-  try {
-    const market = String(req.body.market || "").toUpperCase();
-    const side = String(req.body.side || "").toUpperCase();
-    const quantity = Number(req.body.quantity);
-    const price = Number(req.body.price);
+function getPaperSummary() {
+  let invested = 0;
+  let unrealizedPnl = 0;
 
-    if (!MARKET_CONFIG[market]) {
-      return sendError(res, 400, "Invalid market");
-    }
-
-    if (!["BUY", "SELL"].includes(side)) {
-      return sendError(res, 400, "Side must be BUY or SELL");
-    }
-
-    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 100000) {
-      return sendError(res, 400, "Invalid quantity");
-    }
-
-    if (!Number.isFinite(price) || price <= 0) {
-      return sendError(res, 400, "Invalid paper price");
-    }
-
-    const value = quantity * price;
-    const position = paper.positions[market] || {
-      quantity: 0,
-      averagePrice: 0
-    };
-
-    let realizedPnl = 0;
-
-    if (side === "BUY") {
-      if (value > paper.balance) {
-        return sendError(res, 400, "Insufficient paper balance");
-      }
-
-      const totalQuantity = position.quantity + quantity;
-
-      position.averagePrice =
-        (
-          position.quantity * position.averagePrice +
-          quantity * price
-        ) / totalQuantity;
-
-      position.quantity = totalQuantity;
-      paper.balance -= value;
-    } else {
-      if (position.quantity < quantity) {
-        return sendError(res, 400, "Not enough paper quantity to sell");
-      }
-
-      realizedPnl =
-        (price - position.averagePrice) * quantity;
-
-      position.quantity -= quantity;
-      paper.balance += value;
-
-      if (position.quantity === 0) {
-        position.averagePrice = 0;
-      }
-    }
-
-    paper.positions[market] = position;
-
-    const trade = {
-      id: Date.now(),
-      market,
-      side,
-      quantity,
-      price,
-      value,
-      realizedPnl,
-      balanceAfter: paper.balance,
-      time: new Date().toISOString(),
-      mode: "PAPER"
-    };
-
-    paper.trades.unshift(trade);
-
-    if (paper.trades.length > 500) {
-      paper.trades.length = 500;
-    }
-
-    addChatMessage(
-      "PAPER_TRADE",
-      `${side} ${quantity} ${market} at ${price}`,
-      trade
-    );
-
-    res.json({
-      success: true,
-      message: "Paper trade completed",
-      trade,
-      paper
-    });
-  } catch (error) {
-    console.error("Paper trade error:", error.message);
-    sendError(res, 500, "Paper trade failed");
+  for (const position of Object.values(paperAccount.positions)) {
+    invested += position.quantity * position.averagePrice;
   }
-});
+
+  return {
+    balance: Number(paperAccount.balance.toFixed(2)),
+    invested: Number(invested.toFixed(2)),
+    realizedPnl: Number(paperAccount.realizedPnl.toFixed(2)),
+    positions: paperAccount.positions,
+    history: paperAccount.history.slice(0, 100)
+  };
+}
 
 // =====================================
-// PAPER ACCOUNT STATUS
+// GET PAPER ACCOUNT
 // =====================================
 
 app.get("/api/paper", (req, res) => {
   res.json({
     success: true,
-    mode: "PAPER",
-    balance: paper.balance,
-    positions: paper.positions,
-    totalTrades: paper.trades.length
+    mode: "PAPER_TRADING_ONLY",
+    realOrdersEnabled: false,
+    account: getPaperSummary()
   });
 });
 
 // =====================================
-// PAPER TRADE HISTORY
+// GET PAPER TRADE HISTORY
 // =====================================
 
 app.get("/api/paper/history", (req, res) => {
   res.json({
     success: true,
-    history: paper.trades.slice(0, 200)
+    history: paperAccount.history.slice(0, 100)
+  });
+});
+
+// =====================================
+// PAPER BUY / SELL
+// =====================================
+
+app.post("/api/paper", (req, res) => {
+  const market = String(
+    req.body.market || ""
+  ).toUpperCase();
+
+  const side = String(
+    req.body.side || ""
+  ).toUpperCase();
+
+  const quantity = Number(req.body.quantity);
+  const price = Number(req.body.price);
+
+  if (!MARKET_CONFIG[market]) {
+    return sendError(
+      res,
+      400,
+      "Invalid market"
+    );
+  }
+
+  if (!["BUY", "SELL"].includes(side)) {
+    return sendError(
+      res,
+      400,
+      "Side must be BUY or SELL"
+    );
+  }
+
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0 ||
+    quantity > 100000
+  ) {
+    return sendError(
+      res,
+      400,
+      "Invalid quantity"
+    );
+  }
+
+  if (
+    !Number.isFinite(price) ||
+    price <= 0 ||
+    price > 100000000
+  ) {
+    return sendError(
+      res,
+      400,
+      "Invalid price"
+    );
+  }
+
+  const value = quantity * price;
+
+  if (!Number.isFinite(value)) {
+    return sendError(
+      res,
+      400,
+      "Invalid trade value"
+    );
+  }
+
+  let position = paperAccount.positions[market];
+
+  if (side === "BUY") {
+    if (value > paperAccount.balance) {
+      return sendError(
+        res,
+        400,
+        "Insufficient paper balance"
+      );
+    }
+
+    if (!position) {
+      position = {
+        quantity: 0,
+        averagePrice: 0
+      };
+
+      paperAccount.positions[market] = position;
+    }
+
+    const oldCost =
+      position.quantity * position.averagePrice;
+
+    const newQuantity =
+      position.quantity + quantity;
+
+    position.averagePrice =
+      (oldCost + value) / newQuantity;
+
+    position.quantity = newQuantity;
+
+    paperAccount.balance -= value;
+  }
+
+  if (side === "SELL") {
+    if (!position || position.quantity < quantity) {
+      return sendError(
+        res,
+        400,
+        "Insufficient paper position"
+      );
+    }
+
+    const realized =
+      (price - position.averagePrice) * quantity;
+
+    paperAccount.realizedPnl += realized;
+    paperAccount.balance += value;
+
+    position.quantity -= quantity;
+
+    if (position.quantity === 0) {
+      delete paperAccount.positions[market];
+    }
+  }
+
+  const trade = {
+    id: Date.now() + Math.random(),
+    market,
+    side,
+    quantity,
+    price,
+    value,
+    time: new Date().toISOString(),
+    mode: "PAPER"
+  };
+
+  paperAccount.history.unshift(trade);
+
+  if (paperAccount.history.length > 500) {
+    paperAccount.history.length = 500;
+  }
+
+  addChatMessage(
+    "PAPER_TRADE",
+    `${side} ${quantity} ${market} @ ${price}`,
+    trade
+  );
+
+  res.json({
+    success: true,
+    message: "Paper trade completed",
+    trade,
+    account: getPaperSummary()
   });
 });
 
@@ -1458,11 +1891,12 @@ app.get("/api/paper/history", (req, res) => {
 // =====================================
 
 app.post("/api/paper/reset", (req, res) => {
-  paper = {
-    balance: CONFIG.PAPER_BALANCE,
-    trades: [],
-    positions: {}
-  };
+  paperAccount.balance =
+    Number(CONFIG.PAPER_BALANCE) || 50000;
+
+  paperAccount.positions = {};
+  paperAccount.history = [];
+  paperAccount.realizedPnl = 0;
 
   addChatMessage(
     "SYSTEM",
@@ -1472,30 +1906,31 @@ app.post("/api/paper/reset", (req, res) => {
   res.json({
     success: true,
     message: "Paper account reset",
-    balance: paper.balance
+    account: getPaperSummary()
   });
 });
 
 // =====================================
-// REAL ORDER EXECUTION DISABLED
+// REAL ORDER BLOCK
 // =====================================
 
 app.post("/api/order", (req, res) => {
   return res.status(403).json({
     success: false,
     mode: "PAPER_TRADING_ONLY",
-    message: "Real order execution is disabled"
+    realOrdersEnabled: false,
+    message: "REAL TRADING IS DISABLED"
   });
 });
 
 // =====================================
-// FINAL 404 HANDLER
+// 404 HANDLER
 // =====================================
 
 app.use((req, res) => {
   res.status(404).json({
     success: false,
-    message: "API endpoint not found",
+    error: "API endpoint not found",
     path: req.path
   });
 });
@@ -1504,16 +1939,19 @@ app.use((req, res) => {
 // GLOBAL ERROR HANDLER
 // =====================================
 
-app.use((error, req, res, next) => {
-  console.error("Server error:", error.message);
+app.use((err, req, res, next) => {
+  console.error(
+    "SERVER ERROR:",
+    err.message
+  );
 
   if (res.headersSent) {
-    return next(error);
+    return next(err);
   }
 
   res.status(500).json({
     success: false,
-    message: "Internal server error"
+    error: "Internal server error"
   });
 });
 
@@ -1522,13 +1960,13 @@ app.use((error, req, res, next) => {
 // =====================================
 
 app.listen(PORT, () => {
-  console.log("----------------------------------");
-  console.log(CONFIG.PROJECT);
+  console.log("================================");
+  console.log("AARADHYA TRADING BOT V20");
+  console.log("Broker: Kotak Neo");
+  console.log("Mode: PAPER_TRADING_ONLY");
+  console.log("Real orders: DISABLED");
   console.log("Server running on port:", PORT);
-  console.log("Broker:", CONFIG.BROKER);
-  console.log("Mode:", CONFIG.MODE);
-  console.log("Real orders:", CONFIG.REAL_ORDERS);
-  console.log("----------------------------------");
+  console.log("================================");
 });
 
 // =====================================
