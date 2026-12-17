@@ -67,8 +67,6 @@ let paper = {
   positions: {}
 };
 
-const candleCache = new Map();
-
 function sendError(res, status, message) {
   return res.status(status).json({
     success: false,
@@ -198,9 +196,252 @@ async function kotakGet(url) {
   });
 }
 
+// END OF PART 1
+// DO NOT DEPLOY YET
+
 // =====================================
+// PART 2: KOTAK NEO AUTHENTICATION
+// =====================================
+
+// STATIC DASHBOARD
+
+app.use(express.static(path.join(__dirname, "public")));
+
+app.get("/", (req, res) => {
+  res.sendFile(
+    path.join(__dirname, "public", "index.html"),
+    err => {
+      if (err && !res.headersSent) {
+        res.status(404).json({
+          success: false,
+          message: "Dashboard HTML not found"
+        });
+      }
+    }
+  );
+});
+
+// HEALTH CHECK
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    success: true,
+    project: CONFIG.PROJECT,
+    broker: CONFIG.BROKER,
+    server: "Running",
+    mode: CONFIG.MODE,
+    realOrders: false,
+    timestamp: new Date().toISOString()
+  });
+});
+
+// KOTAK TOTP LOGIN
+
+app.post("/api/kotak/login", async (req, res) => {
+  try {
+    const accessToken = getAccessToken();
+
+    if (!accessToken) {
+      return sendError(
+        res,
+        500,
+        "KOTAK_ACCESS_TOKEN missing in Render"
+      );
+    }
+
+    const mobileNumber =
+      String(req.body.mobileNumber || "").trim();
+
+    const ucc =
+      String(req.body.ucc || "").trim();
+
+    const totp =
+      String(req.body.totp || "").trim();
+
+    if (
+      !mobileNumber ||
+      !ucc ||
+      !/^\d{6}$/.test(totp)
+    ) {
+      return sendError(
+        res,
+        400,
+        "Valid mobile, UCC and 6-digit TOTP required"
+      );
+    }
+
+    clearNeoSession();
+
+    const result = await kotakRequest(
+      `${BASE_LOGIN_URL}/tradeApiLogin`,
+      {
+        Authorization: accessToken,
+        "neo-fin-key": NEO_FIN_KEY
+      },
+      {
+        mobileNumber,
+        ucc,
+        totp
+      }
+    );
+
+    if (!result.token || !result.sid) {
+      return sendError(
+        res,
+        502,
+        "Kotak View Session not returned"
+      );
+    }
+
+    neoSession.viewToken = result.token;
+    neoSession.viewSid = result.sid;
+
+    res.json({
+      success: true,
+      message: "TOTP verified",
+      nextStep: "MPIN_VALIDATION"
+    });
+
+  } catch (error) {
+    console.error("[KOTAK LOGIN]", error.message);
+
+    clearNeoSession();
+
+    sendError(res, 401, error.message);
+  }
+});
+
+// MPIN VALIDATION
+
+app.post("/api/kotak/validate", async (req, res) => {
+  try {
+    const accessToken = getAccessToken();
+
+    if (!accessToken) {
+      return sendError(
+        res,
+        500,
+        "Access token missing"
+      );
+    }
+
+    const mpin =
+      String(req.body.mpin || "").trim();
+
+    if (!/^\d{6}$/.test(mpin)) {
+      return sendError(
+        res,
+        400,
+        "Enter valid 6-digit MPIN"
+      );
+    }
+
+    if (
+      !neoSession.viewToken ||
+      !neoSession.viewSid
+    ) {
+      return sendError(
+        res,
+        401,
+        "Complete TOTP login first"
+      );
+    }
+
+    const result = await kotakRequest(
+      `${BASE_LOGIN_URL}/tradeApiValidate`,
+      {
+        Authorization: accessToken,
+        "neo-fin-key": NEO_FIN_KEY,
+        sid: neoSession.viewSid,
+        Auth: neoSession.viewToken
+      },
+      { mpin }
+    );
+
+    if (
+      !result.token ||
+      !result.sid ||
+      !result.baseUrl
+    ) {
+      return sendError(
+        res,
+        502,
+        "Kotak Trade Session incomplete"
+      );
+    }
+
+    neoSession.tradeToken = result.token;
+    neoSession.tradeSid = result.sid;
+    neoSession.baseUrl = result.baseUrl;
+    neoSession.authenticated = true;
+    neoSession.createdAt = Date.now();
+
+    neoSession.viewToken = null;
+    neoSession.viewSid = null;
+
+    res.json({
+      success: true,
+      authenticated: true,
+      broker: CONFIG.BROKER,
+      mode: CONFIG.MODE,
+      realOrders: false
+    });
+
+  } catch (error) {
+    console.error("[KOTAK MPIN]", error.message);
+
+    clearNeoSession();
+
+    sendError(res, 401, error.message);
+  }
+});
+
+// LOGOUT
+
+app.post("/api/kotak/logout", (req, res) => {
+  clearNeoSession();
+
+  res.json({
+    success: true,
+    message: "Local session cleared"
+  });
+});
+
+// SESSION STATUS
+
+app.get("/api/status", (req, res) => {
+  res.json({
+    success: true,
+    authenticated: checkSession(),
+    broker: CONFIG.BROKER,
+    mode: CONFIG.MODE,
+    realOrders: false
+  });
+});
+
+// RECONNECT
+
+app.post("/api/reconnect", (req, res) => {
+  const authenticated = checkSession();
+
+  res.json({
+    success: true,
+    authenticated,
+    message: authenticated
+      ? "Kotak session available"
+      : "Please login again",
+    realOrders: false
+  });
+});
+
+// END OF PART 2
+// DO NOT DEPLOY YET
+
+// =====================================
+// PART 3: SCRIP MASTER + LIVE MARKET
+// =====================================
+
 // CSV HELPERS
-// =====================================
 
 function parseCsvLine(line) {
   const result = [];
@@ -271,212 +512,7 @@ async function downloadText(url) {
   return response.text();
 }
 
-// =====================================
-// STATIC DASHBOARD
-// =====================================
-
-app.use(express.static(path.join(__dirname, "public")));
-
-app.get("/", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "public", "index.html"),
-    err => {
-      if (err && !res.headersSent) {
-        res.status(404).json({
-          success: false,
-          message: "Dashboard HTML not found"
-        });
-      }
-    }
-  );
-});
-
-// =====================================
-// HEALTH
-// =====================================
-
-app.get("/api/health", (req, res) => {
-  res.json({
-    success: true,
-    project: CONFIG.PROJECT,
-    broker: CONFIG.BROKER,
-    server: "Running",
-    mode: CONFIG.MODE,
-    realOrders: false,
-    timestamp: new Date().toISOString()
-  });
-});
-
-// =====================================
-// LOGIN
-// =====================================
-
-app.post("/api/kotak/login", async (req, res) => {
-  try {
-    const accessToken = getAccessToken();
-
-    if (!accessToken) {
-      return sendError(
-        res, 500,
-        "KOTAK_ACCESS_TOKEN missing in Render"
-      );
-    }
-
-    const mobileNumber =
-      String(req.body.mobileNumber || "").trim();
-
-    const ucc =
-      String(req.body.ucc || "").trim();
-
-    const totp =
-      String(req.body.totp || "").trim();
-
-    if (
-      !mobileNumber ||
-      !ucc ||
-      !/^\d{6}$/.test(totp)
-    ) {
-      return sendError(
-        res, 400,
-        "Valid mobile, UCC and 6-digit TOTP required"
-      );
-    }
-
-    clearNeoSession();
-
-    const result = await kotakRequest(
-      `${BASE_LOGIN_URL}/tradeApiLogin`,
-      {
-        Authorization: accessToken,
-        "neo-fin-key": NEO_FIN_KEY
-      },
-      {
-        mobileNumber,
-        ucc,
-        totp
-      }
-    );
-
-    if (!result.token || !result.sid) {
-      return sendError(
-        res, 502,
-        "Kotak View Session not returned"
-      );
-    }
-
-    neoSession.viewToken = result.token;
-    neoSession.viewSid = result.sid;
-
-    res.json({
-      success: true,
-      message: "TOTP verified",
-      nextStep: "MPIN_VALIDATION"
-    });
-
-  } catch (error) {
-    console.error("[KOTAK LOGIN]", error.message);
-    clearNeoSession();
-
-    sendError(
-      res, 401,
-      error.name === "AbortError"
-        ? "Kotak login timeout"
-        : error.message
-    );
-  }
-});
-
-// =====================================
-// MPIN VALIDATION
-// =====================================
-
-app.post("/api/kotak/validate", async (req, res) => {
-  try {
-    const accessToken = getAccessToken();
-
-    if (!accessToken) {
-      return sendError(res, 500, "Access token missing");
-    }
-
-    const mpin = String(req.body.mpin || "").trim();
-
-    if (!/^\d{6}$/.test(mpin)) {
-      return sendError(res, 400, "Enter valid 6-digit MPIN");
-    }
-
-    if (!neoSession.viewToken || !neoSession.viewSid) {
-      return sendError(res, 401, "Complete TOTP login first");
-    }
-
-    const result = await kotakRequest(
-      `${BASE_LOGIN_URL}/tradeApiValidate`,
-      {
-        Authorization: accessToken,
-        "neo-fin-key": NEO_FIN_KEY,
-        sid: neoSession.viewSid,
-        Auth: neoSession.viewToken
-      },
-      { mpin }
-    );
-
-    if (!result.token || !result.sid || !result.baseUrl) {
-      return sendError(
-        res, 502,
-        "Kotak Trade Session incomplete"
-      );
-    }
-
-    neoSession.tradeToken = result.token;
-    neoSession.tradeSid = result.sid;
-    neoSession.baseUrl = result.baseUrl;
-    neoSession.authenticated = true;
-    neoSession.createdAt = Date.now();
-
-    neoSession.viewToken = null;
-    neoSession.viewSid = null;
-
-    res.json({
-      success: true,
-      authenticated: true,
-      broker: CONFIG.BROKER,
-      mode: CONFIG.MODE,
-      realOrders: false
-    });
-
-  } catch (error) {
-    console.error("[KOTAK MPIN]", error.message);
-    clearNeoSession();
-
-    sendError(res, 401, error.message);
-  }
-});
-
-// =====================================
-// LOGOUT AND STATUS
-// =====================================
-
-app.post("/api/kotak/logout", (req, res) => {
-  clearNeoSession();
-
-  res.json({
-    success: true,
-    message: "Local session cleared"
-  });
-});
-
-app.get("/api/status", (req, res) => {
-  res.json({
-    success: true,
-    authenticated: checkSession(),
-    broker: CONFIG.BROKER,
-    mode: CONFIG.MODE,
-    realOrders: false
-  });
-});
-
-// =====================================
-// SCRIP MASTER INSTRUMENT LOOKUP
-// =====================================
+// SCRIP MASTER
 
 app.get("/api/instruments", async (req, res) => {
   try {
@@ -506,10 +542,7 @@ app.get("/api/instruments", async (req, res) => {
     if (!nseUrl || !bseUrl) {
       return res.status(502).json({
         success: false,
-        message: "NSE CM or BSE CM file not found",
-        availableFiles: paths.map(url =>
-          url.split("/").pop()
-        )
+        message: "NSE CM or BSE CM file not found"
       });
     }
 
@@ -527,7 +560,9 @@ app.get("/api/instruments", async (req, res) => {
           .join(" ")
           .toUpperCase();
 
-        return terms.some(term => text.includes(term));
+        return terms.some(term =>
+          text.includes(term)
+        );
       }).slice(0, 25).map(row => ({
         exchange: segment,
         pSymbol: row.pSymbol || null,
@@ -680,6 +715,7 @@ async function getCandles(market, interval) {
   }
 
   const now = new Date();
+
   const from = new Date(
     now.getTime() - 7 * 24 * 60 * 60 * 1000
   );
@@ -724,10 +760,16 @@ async function getCandles(market, interval) {
   );
 }
 
+// CANDLE API
+
 app.get("/api/candles", async (req, res) => {
   try {
     if (!checkSession()) {
-      return sendError(res, 401, "Kotak session not authenticated");
+      return sendError(
+        res,
+        401,
+        "Kotak session not authenticated"
+      );
     }
 
     const market = String(
@@ -765,8 +807,11 @@ app.get("/api/candles", async (req, res) => {
   }
 });
 
+// END OF PART 3
+// DO NOT DEPLOY YET
+
 // =====================================
-// TECHNICAL SIGNALS
+// PART 4: ADVANCED COMBINED SIGNAL ENGINE
 // =====================================
 
 function calculateEma(values, period) {
@@ -776,50 +821,177 @@ function calculateEma(values, period) {
 
   let ema = values
     .slice(0, period)
-    .reduce((sum, value) => sum + value, 0) / period;
+    .reduce((a, b) => a + b, 0) / period;
 
   for (let i = period; i < values.length; i++) {
-    ema =
-      (values[i] - ema) * multiplier + ema;
+    ema = (values[i] - ema) * multiplier + ema;
   }
 
   return ema;
 }
 
+function calculateRsi(values, period = 14) {
+  if (values.length <= period) return null;
+
+  let gains = 0;
+  let losses = 0;
+
+  for (let i = 1; i <= period; i++) {
+    const change = values[i] - values[i - 1];
+
+    if (change > 0) gains += change;
+    else losses -= change;
+  }
+
+  let avgGain = gains / period;
+  let avgLoss = losses / period;
+
+  for (let i = period + 1; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+
+    avgGain =
+      (avgGain * (period - 1) + Math.max(change, 0)) /
+      period;
+
+    avgLoss =
+      (avgLoss * (period - 1) + Math.max(-change, 0)) /
+      period;
+  }
+
+  if (avgLoss === 0) return 100;
+
+  const rs = avgGain / avgLoss;
+
+  return 100 - 100 / (1 + rs);
+}
+
+function calculateMacd(values) {
+  if (values.length < 35) return null;
+
+  const fast = [];
+  const slow = [];
+
+  for (let i = 0; i < values.length; i++) {
+    const slice = values.slice(0, i + 1);
+
+    fast.push(calculateEma(slice, 12));
+    slow.push(calculateEma(slice, 26));
+  }
+
+  const macdValues = fast.map((value, index) =>
+    value === null || slow[index] === null
+      ? null
+      : value - slow[index]
+  );
+
+  const valid = macdValues.filter(
+    value => value !== null
+  );
+
+  if (valid.length < 9) return null;
+
+  const signal = calculateEma(valid, 9);
+  const macd = valid[valid.length - 1];
+
+  return {
+    macd,
+    signal,
+    histogram: macd - signal
+  };
+}
+
+function calculateAtr(candles, period = 14) {
+  if (candles.length <= period) return null;
+
+  const ranges = [];
+
+  for (let i = 1; i < candles.length; i++) {
+    const current = candles[i];
+    const previous = candles[i - 1];
+
+    ranges.push(Math.max(
+      current.high - current.low,
+      Math.abs(current.high - previous.close),
+      Math.abs(current.low - previous.close)
+    ));
+  }
+
+  const recent = ranges.slice(-period);
+
+  return recent.reduce((a, b) => a + b, 0) / period;
+}
+
 function analyzeCandles(candles) {
-  if (!Array.isArray(candles) || candles.length < 30) {
+  if (!Array.isArray(candles) || candles.length < 50) {
     return {
       ready: false,
       trend: "WAITING",
-      reason: "Insufficient candle data"
+      reason: "At least 50 candles required"
     };
   }
 
   const closes = candles.map(c => c.close);
 
-  const fast = calculateEma(closes, 9);
-  const slow = calculateEma(closes, 21);
+  const ema9 = calculateEma(closes, 9);
+  const ema21 = calculateEma(closes, 21);
+  const rsi = calculateRsi(closes, 14);
+  const macd = calculateMacd(closes);
+  const atr = calculateAtr(candles, 14);
 
-  if (fast === null || slow === null) {
+  if (
+    ema9 === null ||
+    ema21 === null ||
+    rsi === null ||
+    !macd ||
+    atr === null
+  ) {
     return {
       ready: false,
-      trend: "WAITING"
+      trend: "WAITING",
+      reason: "Indicator calculation incomplete"
     };
   }
 
+  const close = closes[closes.length - 1];
+
+  const bullish =
+    close > ema9 &&
+    ema9 > ema21 &&
+    rsi >= 50 &&
+    rsi <= 70 &&
+    macd.histogram > 0 &&
+    macd.macd > macd.signal;
+
+  const bearish =
+    close < ema9 &&
+    ema9 < ema21 &&
+    rsi >= 30 &&
+    rsi <= 50 &&
+    macd.histogram < 0 &&
+    macd.macd < macd.signal;
+
   let trend = "SIDEWAYS";
 
-  if (fast > slow) trend = "BULLISH";
-  if (fast < slow) trend = "BEARISH";
+  if (bullish) trend = "BULLISH";
+  if (bearish) trend = "BEARISH";
 
   return {
     ready: true,
     trend,
-    ema9: Number(fast.toFixed(2)),
-    ema21: Number(slow.toFixed(2)),
-    close: closes[closes.length - 1]
+    close: Number(close.toFixed(2)),
+    ema9: Number(ema9.toFixed(2)),
+    ema21: Number(ema21.toFixed(2)),
+    rsi: Number(rsi.toFixed(2)),
+    macd: Number(macd.macd.toFixed(4)),
+    macdSignal: Number(macd.signal.toFixed(4)),
+    histogram: Number(macd.histogram.toFixed(4)),
+    atr: Number(atr.toFixed(2))
   };
 }
+
+// =====================================
+// MULTI-TIMEFRAME SIGNAL API
+// =====================================
 
 app.get("/api/signals", async (req, res) => {
   try {
@@ -830,56 +1002,117 @@ app.get("/api/signals", async (req, res) => {
     const signals = {};
 
     for (const market of Object.keys(MARKET_CONFIG)) {
-      const timeframes = {};
-
-      for (const [key, interval] of Object.entries({
+      const intervals = {
         "1m": "1min",
         "5m": "5min",
         "15m": "15min"
-      })) {
-        try {
-          const candles = await getCandles(market, interval);
-          timeframes[key] = analyzeCandles(candles);
-        } catch (error) {
-          timeframes[key] = {
-            ready: false,
-            trend: "WAITING",
-            reason: error.message
-          };
-        }
+      };
+
+      const entries = await Promise.all(
+        Object.entries(intervals).map(
+          async ([key, interval]) => {
+            try {
+              const candles = await getCandles(
+                market,
+                interval
+              );
+
+              return [
+                key,
+                analyzeCandles(candles)
+              ];
+            } catch (error) {
+              return [
+                key,
+                {
+                  ready: false,
+                  trend: "WAITING",
+                  reason: error.message
+                }
+              ];
+            }
+          }
+        )
+      );
+
+      const timeframes = Object.fromEntries(entries);
+      const results = Object.values(timeframes);
+
+      const allReady = results.every(
+        item => item.ready
+      );
+
+      const bullish = allReady &&
+        results.every(
+          item => item.trend === "BULLISH"
+        );
+
+      const bearish = allReady &&
+        results.every(
+          item => item.trend === "BEARISH"
+        );
+
+      let action = "WAIT";
+      let reason = "Timeframe confirmation incomplete";
+
+      if (bullish) {
+        action = "BUY";
+        reason = "All timeframes confirm bullish trend";
+      } else if (bearish) {
+        action = "SELL";
+        reason = "All timeframes confirm bearish trend";
+      } else if (allReady) {
+        reason = "Indicators do not fully agree";
       }
 
-      const ready = Object.values(timeframes)
-        .filter(item => item.ready);
+      const base = timeframes["1m"];
 
-      const bullish = ready.filter(
-        item => item.trend === "BULLISH"
-      ).length;
+      let entry = null;
+      let stopLoss = null;
+      let target = null;
 
-      const bearish = ready.filter(
-        item => item.trend === "BEARISH"
-      ).length;
+      if (
+        action !== "WAIT" &&
+        base.ready &&
+        base.atr > 0
+      ) {
+        entry = base.close;
 
-      let trend = "WAITING";
+        const risk = base.atr * 1.5;
 
-      if (ready.length === 3 && bullish === 3) {
-        trend = "BULLISH";
-      } else if (ready.length === 3 && bearish === 3) {
-        trend = "BEARISH";
-      } else if (ready.length === 3) {
-        trend = "MIXED";
+        stopLoss = Number((
+          action === "BUY"
+            ? entry - risk
+            : entry + risk
+        ).toFixed(2));
+
+        target = Number((
+          action === "BUY"
+            ? entry + risk * 3
+            : entry - risk * 3
+        ).toFixed(2));
       }
 
       signals[market] = {
-        ready: ready.length === 3,
-        trend,
-        alignment: Math.max(bullish, bearish),
+        ready: allReady,
+        action,
+        trend: action === "BUY"
+          ? "BULLISH"
+          : action === "SELL"
+            ? "BEARISH"
+            : "WAITING",
+        reason,
+        entry,
+        stopLoss,
+        target,
+        riskReward: action === "WAIT" ? null : "1:2",
         timeframes
       };
     }
 
     res.json({
       success: true,
+      strategy: "ADVANCED_COMBINED",
       signals,
       mode: CONFIG.MODE,
       realOrders: false,
@@ -887,10 +1120,53 @@ app.get("/api/signals", async (req, res) => {
     });
 
   } catch (error) {
-    console.error("[SIGNALS]", error.message);
+    console.error("[ADVANCED SIGNALS]", error.message);
+
     sendError(res, 502, error.message);
   }
 });
+
+// END OF PART 4
+// DO NOT DEPLOY YET
+
+// =====================================
+// PART 5: LIVE MARKET CHAT & ALERTS
+// =====================================
+
+const liveClients = new Set();
+const marketChat = [];
+const signalHistory = [];
+
+function addChatMessage(type, message, data = {}) {
+  const item = {
+    id: Date.now() + Math.random(),
+    type,
+    message: String(message).slice(0, 500),
+    data,
+    time: new Date().toISOString()
+  };
+
+  marketChat.unshift(item);
+
+  if (marketChat.length > 200) {
+    marketChat.length = 200;
+  }
+
+  broadcastLiveEvent("chat", item);
+  return item;
+}
+
+function broadcastLiveEvent(event, data) {
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+  for (const client of liveClients) {
+    try {
+      client.write(payload);
+    } catch (error) {
+      liveClients.delete(client);
+    }
+  }
+}
 
 // =====================================
 // LIVE STREAM
@@ -898,130 +1174,288 @@ app.get("/api/signals", async (req, res) => {
 
 app.get("/api/live-stream", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
 
-  res.flushHeaders?.();
-  res.write("event: connected\ndata: {}\n\n");
+  res.flushHeaders();
+
+  liveClients.add(res);
+
+  res.write(
+    `event: connected\ndata: ${JSON.stringify({
+      success: true,
+      message: "AARADHYA LIVE STREAM CONNECTED",
+      time: new Date().toISOString()
+    })}\n\n`
+  );
 
   const heartbeat = setInterval(() => {
-    if (!res.writableEnded) {
-      res.write(": heartbeat\n\n");
+    try {
+      res.write(`: heartbeat ${Date.now()}\n\n`);
+    } catch (error) {
+      clearInterval(heartbeat);
+      liveClients.delete(res);
     }
   }, 20000);
 
-  req.on("close", () => clearInterval(heartbeat));
-});
-
-// =====================================
-// RECONNECT
-// =====================================
-
-app.post("/api/reconnect", (req, res) => {
-  const authenticated = checkSession();
-
-  res.json({
-    success: true,
-    authenticated,
-    message: authenticated
-      ? "Kotak session available"
-      : "Please login again",
-    realOrders: false
+  req.on("close", () => {
+    clearInterval(heartbeat);
+    liveClients.delete(res);
   });
 });
 
 // =====================================
-// PAPER TRADING
+// MARKET CHAT HISTORY
+// =====================================
+
+app.get("/api/chat", (req, res) => {
+  const limit = Math.min(
+    Math.max(Number(req.query.limit) || 50, 1),
+    100
+  );
+
+  res.json({
+    success: true,
+    messages: marketChat.slice(0, limit)
+  });
+});
+
+// =====================================
+// ADD DASHBOARD CHAT MESSAGE
+// =====================================
+
+app.post("/api/chat", (req, res) => {
+  const message = String(req.body.message || "").trim();
+
+  if (!message) {
+    return sendError(res, 400, "Message is required");
+  }
+
+  if (message.length > 300) {
+    return sendError(res, 400, "Message is too long");
+  }
+
+  const item = addChatMessage(
+    "USER",
+    message
+  );
+
+  res.json({
+    success: true,
+    message: item
+  });
+});
+
+// =====================================
+// SIGNAL HISTORY
+// =====================================
+
+app.post("/api/signal-history", (req, res) => {
+  const signal = req.body;
+
+  if (!signal || typeof signal !== "object") {
+    return sendError(res, 400, "Invalid signal data");
+  }
+
+  const item = {
+    id: Date.now(),
+    market: String(signal.market || "UNKNOWN"),
+    signal: String(signal.signal || "WAIT"),
+    timeframe: String(signal.timeframe || "UNKNOWN"),
+    price: Number(signal.price) || 0,
+    time: new Date().toISOString()
+  };
+
+  signalHistory.unshift(item);
+
+  if (signalHistory.length > 200) {
+    signalHistory.length = 200;
+  }
+
+  broadcastLiveEvent("signal", item);
+
+  res.json({
+    success: true,
+    item
+  });
+});
+
+app.get("/api/signal-history", (req, res) => {
+  res.json({
+    success: true,
+    history: signalHistory.slice(0, 100)
+  });
+});
+
+// =====================================
+// AUTOMATIC ALERT MESSAGE
+// =====================================
+
+function sendMarketAlert(market, signal, price) {
+  const direction = String(signal || "WAIT").toUpperCase();
+
+  if (!["BUY", "SELL", "WAIT"].includes(direction)) {
+    return null;
+  }
+
+  const message =
+    `${market}: ${direction} signal at ${Number(price) || 0}`;
+
+  return addChatMessage(
+    "MARKET_ALERT",
+    message,
+    {
+      market,
+      signal: direction,
+      price: Number(price) || 0
+    }
+  );
+}
+
+// =====================================
+// PART 5 COMPLETE
+// =====================================
+
+// DO NOT DEPLOY YET
+
+// =====================================
+// PART 6: PAPER TRADING SYSTEM
+// =====================================
+
+// =====================================
+// PAPER BUY / SELL
 // =====================================
 
 app.post("/api/paper", (req, res) => {
   try {
-    const symbol = String(
-      req.body.symbol || ""
-    ).toUpperCase();
-
-    const side = String(
-      req.body.side || ""
-    ).toUpperCase();
-
+    const market = String(req.body.market || "").toUpperCase();
+    const side = String(req.body.side || "").toUpperCase();
     const quantity = Number(req.body.quantity);
     const price = Number(req.body.price);
 
-    if (!Object.prototype.hasOwnProperty.call(
-      MARKET_CONFIG, symbol
-    )) {
-      return sendError(res, 400, "Invalid symbol");
+    if (!MARKET_CONFIG[market]) {
+      return sendError(res, 400, "Invalid market");
     }
 
     if (!["BUY", "SELL"].includes(side)) {
-      return sendError(res, 400, "Invalid side");
+      return sendError(res, 400, "Side must be BUY or SELL");
     }
 
-    if (
-      !Number.isSafeInteger(quantity) ||
-      quantity < 1 ||
-      !Number.isFinite(price) ||
-      price <= 0
-    ) {
-      return sendError(res, 400, "Invalid quantity or price");
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 100000) {
+      return sendError(res, 400, "Invalid quantity");
     }
 
-    const total = quantity * price;
-    const held = paper.positions[symbol] || 0;
+    if (!Number.isFinite(price) || price <= 0) {
+      return sendError(res, 400, "Invalid paper price");
+    }
+
+    const value = quantity * price;
+    const position = paper.positions[market] || {
+      quantity: 0,
+      averagePrice: 0
+    };
+
+    let realizedPnl = 0;
 
     if (side === "BUY") {
-      if (total > paper.balance) {
+      if (value > paper.balance) {
         return sendError(res, 400, "Insufficient paper balance");
       }
 
-      paper.balance -= total;
-      paper.positions[symbol] = held + quantity;
+      const totalQuantity = position.quantity + quantity;
 
+      position.averagePrice =
+        (
+          position.quantity * position.averagePrice +
+          quantity * price
+        ) / totalQuantity;
+
+      position.quantity = totalQuantity;
+      paper.balance -= value;
     } else {
-      if (quantity > held) {
-        return sendError(res, 400, "Not enough paper quantity");
+      if (position.quantity < quantity) {
+        return sendError(res, 400, "Not enough paper quantity to sell");
       }
 
-      paper.positions[symbol] = held - quantity;
-      paper.balance += total;
+      realizedPnl =
+        (price - position.averagePrice) * quantity;
+
+      position.quantity -= quantity;
+      paper.balance += value;
+
+      if (position.quantity === 0) {
+        position.averagePrice = 0;
+      }
     }
+
+    paper.positions[market] = position;
 
     const trade = {
       id: Date.now(),
-      time: new Date().toISOString(),
-      symbol,
+      market,
       side,
       quantity,
       price,
-      total
+      value,
+      realizedPnl,
+      balanceAfter: paper.balance,
+      time: new Date().toISOString(),
+      mode: "PAPER"
     };
 
-    paper.trades.push(trade);
+    paper.trades.unshift(trade);
+
+    if (paper.trades.length > 500) {
+      paper.trades.length = 500;
+    }
+
+    addChatMessage(
+      "PAPER_TRADE",
+      `${side} ${quantity} ${market} at ${price}`,
+      trade
+    );
 
     res.json({
       success: true,
       message: "Paper trade completed",
       trade,
-      paperBalance: paper.balance,
-      positions: paper.positions,
-      realOrders: false
+      paper
     });
-
   } catch (error) {
-    console.error("[PAPER]", error.message);
+    console.error("Paper trade error:", error.message);
     sendError(res, 500, "Paper trade failed");
   }
 });
 
+// =====================================
+// PAPER ACCOUNT STATUS
+// =====================================
+
+app.get("/api/paper", (req, res) => {
+  res.json({
+    success: true,
+    mode: "PAPER",
+    balance: paper.balance,
+    positions: paper.positions,
+    totalTrades: paper.trades.length
+  });
+});
+
+// =====================================
+// PAPER TRADE HISTORY
+// =====================================
+
 app.get("/api/paper/history", (req, res) => {
   res.json({
     success: true,
-    paperBalance: paper.balance,
-    totalTrades: paper.trades.length,
-    trades: paper.trades,
-    positions: paper.positions
+    history: paper.trades.slice(0, 200)
   });
 });
+
+// =====================================
+// RESET PAPER ACCOUNT
+// =====================================
 
 app.post("/api/paper/reset", (req, res) => {
   paper = {
@@ -1030,27 +1464,32 @@ app.post("/api/paper/reset", (req, res) => {
     positions: {}
   };
 
+  addChatMessage(
+    "SYSTEM",
+    "Paper trading account has been reset"
+  );
+
   res.json({
     success: true,
     message: "Paper account reset",
-    paperBalance: paper.balance
+    balance: paper.balance
   });
 });
 
 // =====================================
-// REAL ORDERS DISABLED
+// REAL ORDER EXECUTION DISABLED
 // =====================================
 
 app.post("/api/order", (req, res) => {
   return res.status(403).json({
     success: false,
-    message: "REAL ORDER EXECUTION IS DISABLED",
-    realOrders: false
+    mode: "PAPER_TRADING_ONLY",
+    message: "Real order execution is disabled"
   });
 });
 
 // =====================================
-// 404 AND ERROR HANDLER
+// FINAL 404 HANDLER
 // =====================================
 
 app.use((req, res) => {
@@ -1061,10 +1500,16 @@ app.use((req, res) => {
   });
 });
 
-app.use((error, req, res, next) => {
-  console.error("[SERVER ERROR]", error.message);
+// =====================================
+// GLOBAL ERROR HANDLER
+// =====================================
 
-  if (res.headersSent) return next(error);
+app.use((error, req, res, next) => {
+  console.error("Server error:", error.message);
+
+  if (res.headersSent) {
+    return next(error);
+  }
 
   res.status(500).json({
     success: false,
@@ -1079,9 +1524,13 @@ app.use((error, req, res, next) => {
 app.listen(PORT, () => {
   console.log("----------------------------------");
   console.log(CONFIG.PROJECT);
+  console.log("Server running on port:", PORT);
   console.log("Broker:", CONFIG.BROKER);
   console.log("Mode:", CONFIG.MODE);
-  console.log("Real Orders:", CONFIG.REAL_ORDERS);
-  console.log("Server running on port:", PORT);
+  console.log("Real orders:", CONFIG.REAL_ORDERS);
   console.log("----------------------------------");
 });
+
+// =====================================
+// END OF SERVER.JS
+// =====================================
