@@ -603,7 +603,7 @@ app.get("/api/instruments", async (req, res) => {
         return terms.some(term =>
           text.includes(term)
         );
-      }).slice(0, 25).map(row => ({
+      }).slice(0, 100).map(row => ({
         exchange: segment,
         pSymbol: row.pSymbol || null,
         pExchSeg: row.pExchSeg || null,
