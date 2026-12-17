@@ -1627,11 +1627,58 @@ function sendMarketAlert(market, signal, price) {
 // AUTOMATIC SIGNAL CHANGE DETECTION
 // =====================================
 
+
 function processSignalAlerts(signals) {
   for (const [market, result] of Object.entries(signals)) {
     if (!result || !result.ready) {
       continue;
     }
+
+    const currentAction = result.action || "WAIT";
+    const previousAction = lastAlertState[market];
+
+    if (previousAction === undefined) {
+      lastAlertState[market] = currentAction;
+      continue;
+    }
+
+    if (previousAction === currentAction) {
+      continue;
+    }
+
+    lastAlertState[market] = currentAction;
+
+    const price = Number(result.entry || 0);
+
+    const historyItem = {
+      id: Date.now() + Math.random(),
+      market,
+      signal: currentAction,
+      timeframe: "1m+5m+15m",
+      price,
+      time: new Date().toISOString()
+    };
+
+    if (currentAction === "BUY" || currentAction === "SELL") {
+      sendMarketAlert(market, currentAction, price);
+    } else if (previousAction === "BUY" || previousAction === "SELL") {
+      addChatMessage(
+        "MARKET_ALERT",
+        `${market}: Signal changed to WAIT`,
+        { market, signal: "WAIT", price }
+      );
+    }
+
+    signalHistory.unshift(historyItem);
+
+    if (signalHistory.length > 200) {
+      signalHistory.length = 200;
+    }
+
+    broadcastLiveEvent("signal", historyItem);
+  }
+}
+
 
     const currentAction = result.action || "WAIT";
 
