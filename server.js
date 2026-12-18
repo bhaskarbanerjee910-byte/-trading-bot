@@ -1075,3 +1075,1001 @@ app.get("/api/markets", async (req, res) => {
     });
   }
 });
+// =====================================
+// HISTORICAL CANDLES
+// =====================================
+
+function parseCandleTimestamp(value) {
+  const normalized = String(value).replace(
+    /([+-]\d{2})(\d{2})$/,
+    "$1:$2"
+  );
+
+  const timestamp = Date.parse(normalized);
+
+  return Number.isFinite(timestamp)
+    ? Math.floor(timestamp / 1000)
+    : null;
+}
+
+function getHistorySymbol(market) {
+  const config = MARKET_CONFIG[market];
+
+  if (!config) {
+    throw new Error("Invalid market");
+  }
+
+  const value = String(
+    process.env[config.historyEnv] || ""
+  ).trim();
+
+  if (
+    !/^(nse_cm|nse_fo|bse_cm|bse_fo)\|[A-Za-z0-9_-]+$/.test(value)
+  ) {
+    throw new Error(
+      `${config.historyEnv} is missing or invalid`
+    );
+  }
+
+  return value;
+}
+
+async function getCandles(market, interval) {
+  if (!checkSession()) {
+    throw new Error("Kotak session not authenticated");
+  }
+
+  const historySymbol = getHistorySymbol(market);
+  const cacheKey = `${market}|${historySymbol}|${interval}`;
+
+  const cached = candleCache.get(cacheKey);
+
+  if (
+    cached &&
+    Date.now() - cached.savedAt <
+      (CACHE_TTL[interval] || 60000)
+  ) {
+    return cached.candles;
+  }
+
+  if (candleInflight.has(cacheKey)) {
+    return candleInflight.get(cacheKey);
+  }
+
+  const requestPromise = (async () => {
+    const now = new Date();
+
+    const from = new Date(
+      now.getTime() - 7 * 24 * 60 * 60 * 1000
+    );
+
+    const query = new URLSearchParams({
+      neosymbol: historySymbol,
+      fromdate: formatDate(from),
+      todate: formatDate(now),
+      interval
+    });
+
+    const requestUrl =
+      `${safeBaseUrl()}/market-data/1.0/historical/details?` +
+      query.toString();
+
+    try {
+      const result = await kotakMarketGet(requestUrl);
+
+      const rows =
+        result?.data?.candles ||
+        result?.candles ||
+        [];
+
+      if (!Array.isArray(rows)) {
+        throw new Error("Unexpected historical candle response");
+      }
+
+      const candles = rows
+        .filter(row =>
+          Array.isArray(row) && row.length >= 6
+        )
+        .map(row => ({
+          time: parseCandleTimestamp(row[0]),
+          open: Number(row[1]),
+          high: Number(row[2]),
+          low: Number(row[3]),
+          close: Number(row[4]),
+          volume: Number(row[5] || 0)
+        }))
+        .filter(c =>
+          c.time !== null &&
+          [c.open, c.high, c.low, c.close].every(
+            n => Number.isFinite(n) && n > 0
+          )
+        );
+
+      candles.sort((a, b) => a.time - b.time);
+
+      candleCache.set(cacheKey, {
+        candles,
+        savedAt: Date.now()
+      });
+
+      return candles;
+
+    } catch (error) {
+      console.error("[HISTORICAL API]", {
+        market,
+        interval,
+        neosymbol: historySymbol,
+        httpStatus: error.httpStatus || null,
+        message: error.message,
+        apiResponse: error.apiResponse || null
+      });
+
+      throw new Error(
+        `Historical API ${market} ${interval}: ${error.message}`
+      );
+
+    } finally {
+      candleInflight.delete(cacheKey);
+    }
+  })();
+
+  candleInflight.set(cacheKey, requestPromise);
+
+  return requestPromise;
+}
+
+app.get("/api/candles", async (req, res) => {
+  try {
+    if (!checkSession()) {
+      return sendError(
+        res,
+        401,
+        "Kotak session not authenticated"
+      );
+    }
+
+    const market = String(
+      req.query.market || "NIFTY"
+    ).toUpperCase();
+
+    const intervalKey = String(
+      req.query.interval || "1"
+    );
+
+    if (!MARKET_CONFIG[market]) {
+      return sendError(res, 400, "Invalid market");
+    }
+
+    if (!INTERVAL_MAP[intervalKey]) {
+      return sendError(res, 400, "Invalid interval");
+    }
+
+    const candles = await getCandles(
+      market,
+      INTERVAL_MAP[intervalKey]
+    );
+
+    res.json({
+      success: true,
+      market,
+      interval: intervalKey,
+      candleCount: candles.length,
+      candles,
+      cached: true
+    });
+
+  } catch (error) {
+    console.error("[CANDLES]", error.message);
+
+    res.status(502).json({
+      success: false,
+      candles: [],
+      message: error.message
+    });
+  }
+});
+
+// =====================================
+// INDICATORS
+// =====================================
+
+function calculateEma(values, period) {
+  if (values.length < period) return null;
+
+  const multiplier = 2 / (period + 1);
+
+  let ema = values
+    .slice(0, period)
+    .reduce((a, b) => a + b, 0) / period;
+
+  for (let i = period; i < values.length; i++) {
+    ema = (values[i] - ema) * multiplier + ema;
+  }
+
+  return ema;
+}
+
+function calculateRsi(values, period = 14) {
+  if (values.length <= period) return null;
+
+  let gains = 0;
+  let losses = 0;
+
+  for (let i = 1; i <= period; i++) {
+    const change = values[i] - values[i - 1];
+
+    if (change > 0) {
+      gains += change;
+    } else {
+      losses -= change;
+    }
+  }
+
+  let avgGain = gains / period;
+  let avgLoss = losses / period;
+
+  for (let i = period + 1; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+
+    avgGain =
+      (avgGain * (period - 1) +
+        Math.max(change, 0)) / period;
+
+    avgLoss =
+      (avgLoss * (period - 1) +
+        Math.max(-change, 0)) / period;
+  }
+
+  if (avgLoss === 0) return 100;
+  if (avgGain === 0) return 0;
+
+  const rs = avgGain / avgLoss;
+
+  return 100 - 100 / (1 + rs);
+}
+
+function calculateMacd(values) {
+  if (values.length < 35) return null;
+
+  const fast = [];
+  const slow = [];
+
+  for (let i = 0; i < values.length; i++) {
+    const slice = values.slice(0, i + 1);
+
+    fast.push(calculateEma(slice, 12));
+    slow.push(calculateEma(slice, 26));
+  }
+
+  const valid = fast.map((value, index) =>
+    value === null || slow[index] === null
+      ? null
+      : value - slow[index]
+  ).filter(value => value !== null);
+
+  if (valid.length < 9) return null;
+
+  const signal = calculateEma(valid, 9);
+  const macd = valid[valid.length - 1];
+
+  if (signal === null) return null;
+
+  return {
+    macd,
+    signal,
+    histogram: macd - signal
+  };
+}
+
+function calculateAtr(candles, period = 14) {
+  if (candles.length <= period) return null;
+
+  const ranges = [];
+
+  for (let i = 1; i < candles.length; i++) {
+    const current = candles[i];
+    const previous = candles[i - 1];
+
+    ranges.push(
+      Math.max(
+        current.high - current.low,
+        Math.abs(current.high - previous.close),
+        Math.abs(current.low - previous.close)
+      )
+    );
+  }
+
+  const recent = ranges.slice(-period);
+
+  return recent.reduce(
+    (a, b) => a + b,
+    0
+  ) / recent.length;
+}
+
+function analyzeCandles(candles) {
+  if (!Array.isArray(candles) || candles.length < 50) {
+    return {
+      ready: false,
+      trend: "WAITING",
+      reason: "At least 50 candles required",
+      candleCount: candles?.length || 0
+    };
+  }
+
+  const closes = candles.map(c => c.close);
+
+  const ema9 = calculateEma(closes, 9);
+  const ema21 = calculateEma(closes, 21);
+  const rsi = calculateRsi(closes, 14);
+  const macd = calculateMacd(closes);
+  const atr = calculateAtr(candles, 14);
+
+  if (
+    ema9 === null ||
+    ema21 === null ||
+    rsi === null ||
+    !macd ||
+    atr === null
+  ) {
+    return {
+      ready: false,
+      trend: "WAITING",
+      reason: "Indicator calculation incomplete",
+      candleCount: candles.length
+    };
+  }
+
+  const close = closes[closes.length - 1];
+
+  const bullish =
+    close > ema9 &&
+    ema9 > ema21 &&
+    rsi >= 50 &&
+    rsi <= 70 &&
+    macd.histogram > 0 &&
+    macd.macd > macd.signal;
+
+  const bearish =
+    close < ema9 &&
+    ema9 < ema21 &&
+    rsi >= 30 &&
+    rsi <= 50 &&
+    macd.histogram < 0 &&
+    macd.macd < macd.signal;
+
+  return {
+    ready: true,
+    trend: bullish
+      ? "BULLISH"
+      : bearish
+        ? "BEARISH"
+        : "SIDEWAYS",
+    close: Number(close.toFixed(2)),
+    ema9: Number(ema9.toFixed(2)),
+    ema21: Number(ema21.toFixed(2)),
+    rsi: Number(rsi.toFixed(2)),
+    macd: Number(macd.macd.toFixed(4)),
+    macdSignal: Number(macd.signal.toFixed(4)),
+    histogram: Number(macd.histogram.toFixed(4)),
+    atr: Number(atr.toFixed(2)),
+    candleCount: candles.length
+  };
+}
+
+// =====================================
+// CHAT AND SIGNAL ALERTS
+// =====================================
+
+function broadcastLiveEvent(event, data) {
+  const payload =
+    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+  for (const client of liveClients) {
+    try {
+      client.write(payload);
+    } catch {
+      liveClients.delete(client);
+    }
+  }
+}
+
+function addChatMessage(type, message, data = {}) {
+  const item = {
+    id: Date.now() + Math.random(),
+    type,
+    message: String(message).slice(0, 500),
+    data,
+    time: new Date().toISOString()
+  };
+
+  marketChat.unshift(item);
+
+  if (marketChat.length > 200) {
+    marketChat.length = 200;
+  }
+
+  broadcastLiveEvent("chat", item);
+
+  return item;
+}
+
+function sendMarketAlert(market, signal, price) {
+  const direction =
+    String(signal || "WAIT").toUpperCase();
+
+  if (!["BUY", "SELL", "WAIT"].includes(direction)) {
+    return null;
+  }
+
+  return addChatMessage(
+    "MARKET_ALERT",
+    `${market}: ${direction} signal at ${Number(price) || 0}`,
+    {
+      market,
+      signal: direction,
+      price: Number(price) || 0
+    }
+  );
+}
+
+function processSignalAlerts(signals) {
+  for (const [market, result] of Object.entries(signals)) {
+    if (!result || !result.ready) continue;
+
+    const currentAction = result.action || "WAIT";
+    const previousAction = lastAlertState[market];
+
+    if (previousAction === undefined) {
+      lastAlertState[market] = currentAction;
+      continue;
+    }
+
+    if (previousAction === currentAction) continue;
+
+    lastAlertState[market] = currentAction;
+
+    const price = Number(result.entry || 0);
+
+    const historyItem = {
+      id: Date.now() + Math.random(),
+      market,
+      signal: currentAction,
+      timeframe: "1m+5m+15m",
+      price,
+      time: new Date().toISOString()
+    };
+
+    if (
+      currentAction === "BUY" ||
+      currentAction === "SELL"
+    ) {
+      sendMarketAlert(market, currentAction, price);
+    } else if (
+      previousAction === "BUY" ||
+      previousAction === "SELL"
+    ) {
+      addChatMessage(
+        "MARKET_ALERT",
+        `${market}: Signal changed to WAIT`,
+        {
+          market,
+          signal: "WAIT",
+          price
+        }
+      );
+    }
+
+    signalHistory.unshift(historyItem);
+
+    if (signalHistory.length > 200) {
+      signalHistory.length = 200;
+    }
+
+    broadcastLiveEvent("signal", historyItem);
+  }
+}
+// =====================================
+// MULTI-TIMEFRAME SIGNAL ENGINE
+// =====================================
+
+app.get("/api/signals", async (req, res) => {
+  try {
+    if (!checkSession()) {
+      return sendError(res, 401, "Please login first");
+    }
+
+    if (signalInflight.has("all")) {
+      return res.json(await signalInflight.get("all"));
+    }
+
+    const promise = (async () => {
+      const signals = {};
+
+      const intervals = {
+        "1m": "1min",
+        "5m": "5min",
+        "15m": "15min"
+      };
+
+      for (const market of Object.keys(MARKET_CONFIG)) {
+        const timeframes = {};
+
+        for (const [key, interval] of Object.entries(intervals)) {
+          try {
+            const candles = await getCandles(
+              market,
+              interval
+            );
+
+            timeframes[key] = analyzeCandles(candles);
+
+          } catch (error) {
+            timeframes[key] = {
+              ready: false,
+              trend: "WAITING",
+              reason: error.message
+            };
+          }
+        }
+
+        const results = Object.values(timeframes);
+
+        const allReady = results.every(
+          item => item.ready
+        );
+
+        const bullish =
+          allReady &&
+          results.every(
+            item => item.trend === "BULLISH"
+          );
+
+        const bearish =
+          allReady &&
+          results.every(
+            item => item.trend === "BEARISH"
+          );
+
+        let action = "WAIT";
+        let reason = "Timeframe confirmation incomplete";
+
+        if (bullish) {
+          action = "BUY";
+          reason = "All timeframes confirm bullish trend";
+        } else if (bearish) {
+          action = "SELL";
+          reason = "All timeframes confirm bearish trend";
+        } else if (allReady) {
+          reason = "Indicators do not fully agree";
+        }
+
+        const base = timeframes["1m"];
+
+        let entry = null;
+        let stopLoss = null;
+        let target = null;
+
+        if (
+          action !== "WAIT" &&
+          base.ready &&
+          base.atr > 0
+        ) {
+          entry = base.close;
+
+          const risk = base.atr * 1.5;
+
+          stopLoss = Number((
+            action === "BUY"
+              ? entry - risk
+              : entry + risk
+          ).toFixed(2));
+
+          target = Number((
+            action === "BUY"
+              ? entry + risk * 3
+              : entry - risk * 3
+          ).toFixed(2));
+        }
+
+        signals[market] = {
+          ready: allReady,
+          action,
+          trend:
+            action === "BUY"
+              ? "BULLISH"
+              : action === "SELL"
+                ? "BEARISH"
+                : "WAITING",
+          reason,
+          entry,
+          stopLoss,
+          target,
+          riskReward: action === "WAIT" ? null : "1:3",
+          timeframes
+        };
+      }
+
+      processSignalAlerts(signals);
+
+      return {
+        success: true,
+        strategy: "ADVANCED_COMBINED",
+        signals,
+        mode: CONFIG.MODE,
+        realOrders: false,
+        timestamp: new Date().toISOString()
+      };
+    })();
+
+    signalInflight.set("all", promise);
+
+    try {
+      res.json(await promise);
+    } finally {
+      signalInflight.delete("all");
+    }
+
+  } catch (error) {
+    console.error("[ADVANCED SIGNALS]", error.message);
+    sendError(res, 502, error.message);
+  }
+});
+
+// =====================================
+// LIVE STREAM
+// =====================================
+
+app.get("/api/live-stream", (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+
+  res.flushHeaders();
+
+  liveClients.add(res);
+
+  res.write(
+    `event: connected\ndata: ${JSON.stringify({
+      success: true,
+      message: "AARADHYA LIVE STREAM CONNECTED",
+      time: new Date().toISOString()
+    })}\n\n`
+  );
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(`: heartbeat ${Date.now()}\n\n`);
+    } catch {
+      clearInterval(heartbeat);
+      liveClients.delete(res);
+    }
+  }, 20000);
+
+  req.on("close", () => {
+    clearInterval(heartbeat);
+    liveClients.delete(res);
+  });
+});
+
+// =====================================
+// CHAT API
+// =====================================
+
+app.get("/api/chat", (req, res) => {
+  const limit = Math.min(
+    Math.max(Number(req.query.limit) || 50, 1),
+    100
+  );
+
+  res.json({
+    success: true,
+    messages: marketChat.slice(0, limit)
+  });
+});
+
+app.post("/api/chat", (req, res) => {
+  const message =
+    String(req.body.message || "").trim();
+
+  if (!message) {
+    return sendError(res, 400, "Message is required");
+  }
+
+  if (message.length > 300) {
+    return sendError(res, 400, "Message is too long");
+  }
+
+  const item = addChatMessage("USER", message);
+
+  res.json({
+    success: true,
+    message: item
+  });
+});
+
+// =====================================
+// SIGNAL HISTORY
+// =====================================
+
+app.post("/api/signal-history", (req, res) => {
+  const signal = req.body;
+
+  if (!signal || typeof signal !== "object") {
+    return sendError(res, 400, "Invalid signal data");
+  }
+
+  const item = {
+    id: Date.now(),
+    market: String(signal.market || "UNKNOWN"),
+    signal: String(signal.signal || "WAIT"),
+    timeframe: String(signal.timeframe || "UNKNOWN"),
+    price: Number(signal.price) || 0,
+    time: new Date().toISOString()
+  };
+
+  signalHistory.unshift(item);
+
+  if (signalHistory.length > 200) {
+    signalHistory.length = 200;
+  }
+
+  broadcastLiveEvent("signal", item);
+
+  res.json({
+    success: true,
+    item
+  });
+});
+
+app.get("/api/signal-history", (req, res) => {
+  res.json({
+    success: true,
+    history: signalHistory.slice(0, 100)
+  });
+});
+
+// =====================================
+// PAPER TRADING
+// =====================================
+
+function getPaperSummary() {
+  let invested = 0;
+
+  for (const position of Object.values(paperAccount.positions)) {
+    invested += position.quantity * position.averagePrice;
+  }
+
+  return {
+    balance: Number(paperAccount.balance.toFixed(2)),
+    invested: Number(invested.toFixed(2)),
+    realizedPnl: Number(paperAccount.realizedPnl.toFixed(2)),
+    positions: paperAccount.positions,
+    history: paperAccount.history.slice(0, 100)
+  };
+}
+
+app.get("/api/paper", (req, res) => {
+  res.json({
+    success: true,
+    mode: "PAPER_TRADING_ONLY",
+    realOrdersEnabled: false,
+    account: getPaperSummary()
+  });
+});
+
+app.get("/api/paper/history", (req, res) => {
+  res.json({
+    success: true,
+    history: paperAccount.history.slice(0, 100)
+  });
+});
+
+// =====================================
+// PAPER BUY / SELL
+// =====================================
+
+app.post("/api/paper", (req, res) => {
+  const market = String(
+    req.body.market || ""
+  ).toUpperCase();
+
+  const side = String(
+    req.body.side || ""
+  ).toUpperCase();
+
+  const quantity = Number(req.body.quantity);
+  const price = Number(req.body.price);
+
+  if (!MARKET_CONFIG[market]) {
+    return sendError(res, 400, "Invalid market");
+  }
+
+  if (!["BUY", "SELL"].includes(side)) {
+    return sendError(res, 400, "Side must be BUY or SELL");
+  }
+
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0 ||
+    quantity > 100000
+  ) {
+    return sendError(res, 400, "Invalid quantity");
+  }
+
+  if (
+    !Number.isFinite(price) ||
+    price <= 0 ||
+    price > 100000000
+  ) {
+    return sendError(res, 400, "Invalid price");
+  }
+
+  const value = quantity * price;
+
+  if (!Number.isFinite(value)) {
+    return sendError(res, 400, "Invalid trade value");
+  }
+
+  let position = paperAccount.positions[market];
+
+  if (side === "BUY") {
+    if (value > paperAccount.balance) {
+      return sendError(res, 400, "Insufficient paper balance");
+    }
+
+    if (!position) {
+      position = {
+        quantity: 0,
+        averagePrice: 0
+      };
+
+      paperAccount.positions[market] = position;
+    }
+
+    const oldCost =
+      position.quantity * position.averagePrice;
+
+    const newQuantity =
+      position.quantity + quantity;
+
+    position.averagePrice =
+      (oldCost + value) / newQuantity;
+
+    position.quantity = newQuantity;
+
+    paperAccount.balance -= value;
+  }
+
+  if (side === "SELL") {
+    if (!position || position.quantity < quantity) {
+      return sendError(res, 400, "Insufficient paper position");
+    }
+
+    const realized =
+      (price - position.averagePrice) * quantity;
+
+    paperAccount.realizedPnl += realized;
+    paperAccount.balance += value;
+
+    position.quantity -= quantity;
+
+    if (position.quantity === 0) {
+      delete paperAccount.positions[market];
+    }
+  }
+
+  const trade = {
+    id: Date.now() + Math.random(),
+    market,
+    side,
+    quantity,
+    price,
+    value,
+    time: new Date().toISOString(),
+    mode: "PAPER"
+  };
+
+  paperAccount.history.unshift(trade);
+
+  if (paperAccount.history.length > 500) {
+    paperAccount.history.length = 500;
+  }
+
+  addChatMessage(
+    "PAPER_TRADE",
+    `${side} ${quantity} ${market} @ ${price}`,
+    trade
+  );
+
+  res.json({
+    success: true,
+    message: "Paper trade completed",
+    trade,
+    account: getPaperSummary()
+  });
+});
+
+// =====================================
+// RESET PAPER ACCOUNT
+// =====================================
+
+app.post("/api/paper/reset", (req, res) => {
+  paperAccount.balance = CONFIG.PAPER_BALANCE;
+  paperAccount.positions = {};
+  paperAccount.history = [];
+  paperAccount.realizedPnl = 0;
+
+  addChatMessage(
+    "SYSTEM",
+    "Paper trading account has been reset"
+  );
+
+  res.json({
+    success: true,
+    message: "Paper account reset",
+    account: getPaperSummary()
+  });
+});
+
+// =====================================
+// REAL ORDER BLOCK
+// =====================================
+
+app.post("/api/order", (req, res) => {
+  return res.status(403).json({
+    success: false,
+    mode: "PAPER_TRADING_ONLY",
+    realOrdersEnabled: false,
+    message: "REAL TRADING IS DISABLED"
+  });
+});
+
+// =====================================
+// 404 HANDLER
+// =====================================
+
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    error: "API endpoint not found",
+    path: req.path
+  });
+});
+
+// =====================================
+// GLOBAL ERROR HANDLER
+// =====================================
+
+app.use((err, req, res, next) => {
+  console.error("SERVER ERROR:", err.message);
+
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  res.status(500).json({
+    success: false,
+    error: "Internal server error"
+  });
+});
+
+// =====================================
+// START SERVER
+// =====================================
+
+app.listen(PORT, () => {
+  console.log("================================");
+  console.log("AARADHYA TRADING BOT V20");
+  console.log("Broker: Kotak Neo");
+  console.log("Mode: PAPER_TRADING_ONLY");
+  console.log("Real orders: DISABLED");
+  console.log(
+    "Kotak API queue gap:",
+    CONFIG.API_MIN_GAP_MS,
+    "ms"
+  );
+  console.log("Server running on port:", PORT);
+  console.log("================================");
+});
