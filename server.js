@@ -163,28 +163,48 @@ async function fetchJson(url, options = {}) {
     signal: AbortSignal.timeout(25000)
   });
 
-  const result = await response.json().catch(() => ({}));
+  const rawText = await response.text();
+
+  let result = {};
+
+  try {
+    result = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    result = {
+      rawResponse: rawText.slice(0, 1500)
+    };
+  }
 
   if (!response.ok) {
-    throw new Error(
+    const error = new Error(
       result.message ||
       result.emsg ||
       result.fault?.message ||
       `HTTP ${response.status}`
     );
+
+    error.httpStatus = response.status;
+    error.apiResponse = result;
+
+    throw error;
   }
 
   if (
-    result.status === "ERROR" ||
-    result.status === "error" ||
-    result.stat === "Not_Ok"
+    ["ERROR", "error", "Not_Ok"].includes(
+      String(result.status || result.stat || "")
+    )
   ) {
-    throw new Error(
+    const error = new Error(
       result.message ||
       result.emsg ||
       result.fault?.message ||
       "Kotak API error"
     );
+
+    error.httpStatus = response.status;
+    error.apiResponse = result;
+
+    throw error;
   }
 
   return result;
@@ -961,17 +981,17 @@ async function getCandles(market, interval) {
     throw new Error("Invalid market");
   }
 
-  const historySymbol =
-    process.env[config.historyEnv];
+  const historySymbol = String(
+    process.env[config.historyEnv] || ""
+  ).trim();
 
   if (
-    !historySymbol ||
     !/^(nse_cm|nse_fo|bse_cm|bse_fo)\|[A-Za-z0-9_-]+$/.test(
       historySymbol
     )
   ) {
     throw new Error(
-      `${config.historyEnv} is not configured with a verified instrument token`
+      `${config.historyEnv} is missing or invalid`
     );
   }
 
@@ -981,52 +1001,76 @@ async function getCandles(market, interval) {
     now.getTime() - 7 * 24 * 60 * 60 * 1000
   );
 
-  const params = new URLSearchParams({
-    neosymbol: historySymbol,
-    fromdate: formatDate(from),
-    todate: formatDate(now),
-    interval
-  });
+  const query =
+    `neosymbol=${encodeURIComponent(historySymbol)}` +
+    `&fromdate=${formatDate(from)}` +
+    `&todate=${formatDate(now)}` +
+    `&interval=${encodeURIComponent(interval)}`;
 
-  const result = await kotakMarketGet(
-    `${safeBaseUrl()}/market-data/1.0/historical/details?${params}`
-  );
+  const requestUrl =
+    `${safeBaseUrl()}/market-data/1.0/historical/details?${query}`;
 
-  const data = result.data || result;
+  try {
+    const result = await kotakMarketGet(requestUrl);
 
-  const rows =
-    data.candles ||
-    data.data ||
-    [];
+    const rows =
+      result?.data?.candles ||
+      result?.candles ||
+      [];
 
-  return rows
-    .filter(row =>
-      Array.isArray(row) && row.length >= 6
-    )
-    .map(row => {
-      const timestamp = new Date(
-        String(row[0]).replace(
-          /([+-]\d{2})(\d{2})$/,
-          "$1:$2"
-        )
-      ).getTime();
+    if (!Array.isArray(rows)) {
+      throw new Error(
+        "Unexpected historical candle response"
+      );
+    }
 
-      return {
-        time: Math.floor(timestamp / 1000),
-        open: Number(row[1]),
-        high: Number(row[2]),
-        low: Number(row[3]),
-        close: Number(row[4]),
-        volume: Number(row[5] || 0)
-      };
-    })
-    .filter(candle =>
-      Number.isFinite(candle.time) &&
-      Number.isFinite(candle.open) &&
-      Number.isFinite(candle.high) &&
-      Number.isFinite(candle.low) &&
-      Number.isFinite(candle.close)
+    const candles = rows
+      .filter(row => Array.isArray(row) && row.length >= 6)
+      .map(row => {
+        const timestamp = Date.parse(
+          String(row[0]).replace(
+            /([+-]\d{2})(\d{2})$/,
+            "$1:$2"
+          )
+        );
+
+        return {
+          time: Math.floor(timestamp / 1000),
+          open: Number(row[1]),
+          high: Number(row[2]),
+          low: Number(row[3]),
+          close: Number(row[4]),
+          volume: Number(row[5] || 0)
+        };
+      })
+      .filter(candle =>
+        Number.isFinite(candle.time) &&
+        Number.isFinite(candle.open) &&
+        Number.isFinite(candle.high) &&
+        Number.isFinite(candle.low) &&
+        Number.isFinite(candle.close) &&
+        candle.open > 0 &&
+        candle.high > 0 &&
+        candle.low > 0 &&
+        candle.close > 0
+      );
+
+    return candles;
+
+  } catch (error) {
+    console.error("[HISTORICAL API]", {
+      market,
+      interval,
+      neosymbol: historySymbol,
+      httpStatus: error.httpStatus || null,
+      message: error.message,
+      apiResponse: error.apiResponse || null
+    });
+
+    throw new Error(
+      `Historical API ${market} ${interval}: ${error.message}`
     );
+  }
 }
 
 app.get("/api/candles", async (req, res) => {
@@ -1047,6 +1091,10 @@ app.get("/api/candles", async (req, res) => {
       req.query.interval || "1"
     );
 
+    if (!MARKET_CONFIG[market]) {
+      return sendError(res, 400, "Invalid market");
+    }
+
     if (!INTERVAL_MAP[interval]) {
       return sendError(res, 400, "Invalid interval");
     }
@@ -1060,6 +1108,7 @@ app.get("/api/candles", async (req, res) => {
       success: true,
       market,
       interval,
+      candleCount: candles.length,
       candles
     });
 
