@@ -594,41 +594,104 @@ app.get("/api/instruments", async (req, res) => {
     const nseRows = parseCsv(nseCsv);
     const bseRows = parseCsv(bseCsv);
 
-    function search(rows, terms, segment) {
-      return rows.filter(row => {
-        const text = Object.values(row)
-          .join(" ")
-          .toUpperCase();
+    function normalize(value) {
+      return String(value || "")
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, " ");
+    }
 
-        return terms.some(term =>
-          text.includes(term)
-        );
-      }).slice(0, 100).map(row => ({
-        exchange: segment,
+    function getInstrumentInfo(row, exchange) {
+      return {
+        exchange,
         pSymbol: row.pSymbol || null,
         pExchSeg: row.pExchSeg || null,
         pTrdSymbol: row.pTrdSymbol || null,
+        pSymbolName: row.pSymbolName || null,
         pInstType: row.pInstType || null,
         pDesc: row.pDesc || null,
         allColumns: row
-      }));
+      };
     }
+
+    function findExactIndex(rows, exchange, names) {
+      return rows
+        .filter(row => {
+          const fields = [
+            row.pTrdSymbol,
+            row.pSymbolName,
+            row.pDesc
+          ].map(normalize);
+
+          return fields.some(value =>
+            names.includes(value)
+          );
+        })
+        .map(row => getInstrumentInfo(row, exchange));
+    }
+
+    function findRelated(rows, terms, exchange) {
+      return rows
+        .filter(row => {
+          const fields = [
+            row.pTrdSymbol,
+            row.pSymbolName,
+            row.pDesc
+          ].map(normalize);
+
+          return fields.some(value =>
+            terms.some(term => value.includes(term))
+          );
+        })
+        .slice(0, 30)
+        .map(row => getInstrumentInfo(row, exchange));
+    }
+
+    const candidates = {
+      NIFTY: findExactIndex(
+        nseRows,
+        "nse_cm",
+        ["NIFTY 50", "NIFTY50"]
+      ),
+
+      BANKNIFTY: findExactIndex(
+        nseRows,
+        "nse_cm",
+        ["BANKNIFTY", "NIFTY BANK"]
+      ),
+
+      SENSEX: findExactIndex(
+        bseRows,
+        "bse_cm",
+        ["SENSEX"]
+      )
+    };
 
     res.json({
       success: true,
-      message: "Scrip Master downloaded",
-      candidates: {
-        NIFTY: search(
+      message: "Scrip Master downloaded and exact index search completed",
+
+      masterInfo: {
+        nseRows: nseRows.length,
+        bseRows: bseRows.length
+      },
+
+      candidates,
+
+      diagnostic: {
+        NIFTY_RELATED: findRelated(
           nseRows,
-          ["NIFTY 50", "NIFTY50"],
+          ["NIFTY"],
           "nse_cm"
         ),
-        BANKNIFTY: search(
+
+        BANKNIFTY_RELATED: findRelated(
           nseRows,
-          ["NIFTY BANK", "BANKNIFTY"],
+          ["BANKNIFTY", "NIFTY BANK"],
           "nse_cm"
         ),
-        SENSEX: search(
+
+        SENSEX_RELATED: findRelated(
           bseRows,
           ["SENSEX"],
           "bse_cm"
@@ -1362,7 +1425,7 @@ app.get("/api/signals", async (req, res) => {
         entry,
         stopLoss,
         target,
-        riskReward: action === "WAIT" ? null : "1:2",
+        riskReward: action === "WAIT" ? null : "1:3",
         timeframes
       };
     }
