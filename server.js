@@ -648,13 +648,11 @@ app.get("/api/instruments", async (req, res) => {
     }
 
     const candidates = {
-      
-NIFTY: findExactIndex(
-  nseRows,
-  "nse_cm",
-  ["NIFTY", "NIFTY 50", "NIFTY50"]
-),
-
+      NIFTY: findExactIndex(
+        nseRows,
+        "nse_cm",
+        ["NIFTY", "NIFTY 50", "NIFTY50"]
+      ),
 
       BANKNIFTY: findExactIndex(
         nseRows,
@@ -739,12 +737,52 @@ function extractQuoteRows(result) {
 
 function findQuoteValue(row, names) {
   for (const name of names) {
-    if (row[name] !== undefined && row[name] !== null) {
+    if (
+      row[name] !== undefined &&
+      row[name] !== null &&
+      row[name] !== ""
+    ) {
       return row[name];
     }
   }
 
   return null;
+}
+
+function normalizeQuoteTimestamp(value) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
+  let timestamp = NaN;
+
+  if (
+    typeof value === "number" ||
+    /^\d+(\.\d+)?$/.test(String(value).trim())
+  ) {
+    const numeric = Number(value);
+
+    if (!Number.isFinite(numeric)) return null;
+
+    timestamp = numeric < 100000000000
+      ? numeric * 1000
+      : numeric;
+  } else {
+    timestamp = Date.parse(String(value));
+  }
+
+  if (!Number.isFinite(timestamp)) return null;
+
+  const now = Date.now();
+
+  if (
+    timestamp < Date.UTC(2000, 0, 1) ||
+    timestamp > now + 5 * 60 * 1000
+  ) {
+    return null;
+  }
+
+  return new Date(timestamp).toISOString();
 }
 
 app.get("/api/markets", async (req, res) => {
@@ -757,6 +795,7 @@ app.get("/api/markets", async (req, res) => {
             symbol,
             name: config.name,
             ltp: null,
+            lastTickAt: null,
             dataStatus: "NOT_AUTHENTICATED"
           })
         )
@@ -791,7 +830,9 @@ app.get("/api/markets", async (req, res) => {
           ];
 
           return possibleNames.some(value =>
-            String(value || "").toUpperCase() === expected
+            String(value || "")
+              .trim()
+              .toUpperCase() === expected
           );
         });
 
@@ -800,6 +841,7 @@ app.get("/api/markets", async (req, res) => {
             symbol,
             name: config.name,
             ltp: null,
+            lastTickAt: null,
             dataStatus: "NO_MATCH"
           };
         }
@@ -819,9 +861,33 @@ app.get("/api/markets", async (req, res) => {
             symbol,
             name: config.name,
             ltp: null,
+            lastTickAt: null,
             dataStatus: "INVALID_PRICE"
           };
         }
+
+        const rawTimestamp = findQuoteValue(row, [
+          "lstup_time",
+          "last_update_time",
+          "lastUpdateTime",
+          "lastTradedTime",
+          "exchange_timestamp",
+          "timestamp"
+        ]);
+
+        const lastTickAt =
+          normalizeQuoteTimestamp(rawTimestamp);
+
+        const tickAge = lastTickAt
+          ? Date.now() - Date.parse(lastTickAt)
+          : null;
+
+        const dataStatus =
+          tickAge === null
+            ? "TIMESTAMP_UNVERIFIED"
+            : tickAge <= 5 * 60 * 1000
+              ? "LIVE"
+              : "STALE";
 
         const change = Number(
           findQuoteValue(row, [
@@ -840,20 +906,22 @@ app.get("/api/markets", async (req, res) => {
 
         const ohlc = row.ohlc || row.OHLC || {};
 
+        const previousClose = Number(
+          ohlc.close ||
+          row.previous_close ||
+          0
+        );
+
         return {
           symbol,
           name: config.name,
           ltp,
           change,
           changePercent,
-          previousClose: Number(
-            ohlc.close || row.previous_close || 0
-          ),
-          lastTickAt:
-            row.lstup_time ||
-            row.last_update_time ||
-            null,
-          dataStatus: "LIVE"
+          previousClose,
+          lastTickAt,
+          tickAgeMs: tickAge,
+          dataStatus
         };
       }
     );
@@ -862,9 +930,13 @@ app.get("/api/markets", async (req, res) => {
       success: true,
       markets,
       diagnostic: {
-        receivedRows: rows.length
+        receivedRows: rows.length,
+        timestampValidation: true,
+        liveThresholdMs: 300000
       },
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      mode: CONFIG.MODE,
+      realOrders: false
     });
 
   } catch (error) {
@@ -1003,7 +1075,7 @@ app.get("/api/candles", async (req, res) => {
 });
 
 // =====================================
-// PART 4: INDICATORS
+// INDICATORS
 // =====================================
 
 function calculateEma(values, period) {
@@ -1191,7 +1263,7 @@ function analyzeCandles(candles) {
 }
 
 // =====================================
-// PART 5: CHAT AND SIGNAL ALERTS
+// CHAT AND SIGNAL ALERTS
 // =====================================
 
 function broadcastLiveEvent(event, data) {
@@ -1564,7 +1636,7 @@ app.get("/api/signal-history", (req, res) => {
 });
 
 // =====================================
-// PART 6: PAPER TRADING
+// PAPER TRADING
 // =====================================
 
 function getPaperSummary() {
