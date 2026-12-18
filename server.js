@@ -648,11 +648,13 @@ app.get("/api/instruments", async (req, res) => {
     }
 
     const candidates = {
-      NIFTY: findExactIndex(
-        nseRows,
-        "nse_cm",
-        ["NIFTY 50", "NIFTY50"]
-      ),
+      
+NIFTY: findExactIndex(
+  nseRows,
+  "nse_cm",
+  ["NIFTY", "NIFTY 50", "NIFTY50"]
+),
+
 
       BANKNIFTY: findExactIndex(
         nseRows,
